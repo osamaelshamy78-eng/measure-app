@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import app.measure.R
 import app.measure.geometry.AreaUnit
 import app.measure.geometry.LengthUnit
+import app.measure.geometry.formatCm
+import app.measure.geometry.formatMm
 import app.measure.geometry.measure.Warning
 
 /** Sides, total and area, shared by the result screen and a saved measurement. */
@@ -31,6 +33,15 @@ fun MeasurementDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(modeLabel(type), style = MaterialTheme.typography.titleMedium)
+        if (type == "RULER") {
+            val mm = totalM * 1000
+            Line(
+                stringResource(R.string.result_length),
+                "${formatMm(mm)} ${stringResource(R.string.unit_mm_short)}  (${formatCm(mm)} ${stringResource(R.string.unit_cm_short)})",
+                big = true,
+            )
+            return@Column
+        }
         segmentsM.forEachIndexed { i, s ->
             val label = when {
                 type == "WALL" && i == 0 -> stringResource(R.string.result_width)

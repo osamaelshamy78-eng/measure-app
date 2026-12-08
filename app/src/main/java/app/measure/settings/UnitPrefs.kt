@@ -16,4 +16,9 @@ class UnitPrefs(context: Context) {
     var areaUnit: AreaUnit
         get() = prefs.getString("area", null)?.let { runCatching { AreaUnit.valueOf(it) }.getOrNull() } ?: AreaUnit.M2
         set(v) = prefs.edit { putString("area", v.name) }
+
+    /** On-screen ruler correction from the card calibration; 1.0 = trust the phone's dpi. */
+    var rulerCalibration: Double
+        get() = prefs.getFloat("ruler_calibration", 1f).toDouble()
+        set(v) = prefs.edit { putFloat("ruler_calibration", v.toFloat()) }
 }

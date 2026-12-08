@@ -81,4 +81,18 @@
     <string name="grant_permission">Allow camera</string>
     <string name="ar_not_supported">This phone does not support ARCore, so camera measuring is not available. You can still use the calculator.</string>
     <string name="ar_needs_update">Install or update \"Google Play Services for AR\" to measure with the camera.</string>
+
+    <string name="home_ruler">Ruler</string>
+    <string name="home_ruler_desc">Small things on the screen, to the millimetre</string>
+    <string name="mode_RULER">Ruler</string>
+    <string name="result_length">Length</string>
+    <string name="ruler_hint">Put the item against the top edge of the screen and drag the line to its end</string>
+    <string name="ruler_calibrate">Calibrate</string>
+    <string name="ruler_calibrate_hint">Put a bank card or ID card lengthwise against the top edge and drag the line to the card\'s end</string>
+    <string name="ruler_calibrate_done">Done</string>
+    <string name="ruler_calibrate_reset">Reset</string>
+    <string name="ruler_calibrate_bad">That doesn\'t match a card. Line the card up with the top edge and try again</string>
+    <string name="ruler_calibrated">Calibrated</string>
+    <string name="unit_mm_short">mm</string>
+    <string name="unit_cm_short">cm</string>
 </resources>

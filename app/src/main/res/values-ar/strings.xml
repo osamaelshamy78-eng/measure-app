@@ -81,4 +81,18 @@
     <string name="grant_permission">اسمح بالكاميرا</string>
     <string name="ar_not_supported">الموبايل ده ما بيدعمش ARCore، فالقياس بالكاميرا مش متاح. تقدر تستخدم الحاسبة.</string>
     <string name="ar_needs_update">نزّل أو حدّث \"Google Play Services for AR\" عشان تقيس بالكاميرا.</string>
+
+    <string name="home_ruler">مسطرة</string>
+    <string name="home_ruler_desc">للحاجات الصغيرة على الشاشة، بالملليمتر</string>
+    <string name="mode_RULER">مسطرة</string>
+    <string name="result_length">الطول</string>
+    <string name="ruler_hint">حط الحاجة لازقة في أعلى الشاشة، واسحب الخط لحد آخرها</string>
+    <string name="ruler_calibrate">معايرة</string>
+    <string name="ruler_calibrate_hint">حط كارت فيزا أو بطاقة بالطول لازق في أعلى الشاشة، واسحب الخط لحد آخر الكارت</string>
+    <string name="ruler_calibrate_done">تم</string>
+    <string name="ruler_calibrate_reset">رجّع الأصلي</string>
+    <string name="ruler_calibrate_bad">ده مش مقاس كارت. ظبط الكارت على أعلى الشاشة وجرّب تاني</string>
+    <string name="ruler_calibrated">اتعايرت</string>
+    <string name="unit_mm_short">مم</string>
+    <string name="unit_cm_short">سم</string>
 </resources>

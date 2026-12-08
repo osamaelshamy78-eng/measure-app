@@ -11,6 +11,7 @@ import app.measure.ui.CalculatorScreen
 import app.measure.ui.HomeScreen
 import app.measure.ui.MeasureScreen
 import app.measure.ui.ResultScreen
+import app.measure.ui.RulerScreen
 import app.measure.ui.SavedDetailScreen
 import app.measure.ui.SavedScreen
 import app.measure.ui.SettingsScreen
@@ -24,6 +25,7 @@ fun MeasureApp(graph: AppGraph) {
         composable("home") {
             HomeScreen(
                 onMeasure = { mode -> nav.navigate("measure/${mode.name}") },
+                onRuler = { nav.navigate("ruler") },
                 onCalculator = { nav.navigate("calculator") },
                 onSaved = { nav.navigate("saved") },
                 onSettings = { nav.navigate("settings") },
@@ -53,6 +55,9 @@ fun MeasureApp(graph: AppGraph) {
         }
         composable("saved/{id}", listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             SavedDetailScreen(graph, entry.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
+        }
+        composable("ruler") {
+            RulerScreen(graph, onBack = { nav.popBackStack() }, onSaved = { nav.navigate("saved") { popUpTo("home") } })
         }
         composable("settings") { SettingsScreen(graph.unitPrefs, onBack = { nav.popBackStack() }) }
     }

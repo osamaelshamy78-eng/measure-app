@@ -77,4 +77,13 @@ class MeasurementDaoTest {
         repo.save("x", result); repo.save("x", result)
         assertEquals(2, dao.observeAll().first().size)
     }
+
+    @Test fun rulerReadingIsSavedInMetres() = runTest {
+        val id = repo.saveRuler("قلم", lengthM = 0.142)
+        val e = dao.get(id)!!
+        assertEquals("RULER", e.type)
+        assertEquals(0.142, e.totalM, 1e-12)
+        assertNull(e.areaM2)
+        assertEquals(listOf(0.142), SegmentsCodec.decode(e.segmentsJson))
+    }
 }

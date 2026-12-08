@@ -37,6 +37,18 @@ class MeasurementRepository(
         ),
     )
 
+    suspend fun saveRuler(name: String, lengthM: Double): Long = dao.insert(
+        MeasurementEntity(
+            name = cleanName(name),
+            type = MeasurementType.RULER.name,
+            segmentsJson = SegmentsCodec.encode(listOf(lengthM)),
+            totalM = lengthM,
+            areaM2 = null,
+            assumedRectangle = false,
+            createdAt = clock(),
+        ),
+    )
+
     suspend fun rename(id: Long, name: String) = dao.rename(id, cleanName(name))
 
     suspend fun delete(id: Long) = dao.delete(id)

@@ -25,7 +25,7 @@ import app.measure.geometry.measure.Mode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(onMeasure: (Mode) -> Unit, onCalculator: () -> Unit, onSaved: () -> Unit, onSettings: () -> Unit) {
+fun HomeScreen(onMeasure: (Mode) -> Unit, onRuler: () -> Unit, onCalculator: () -> Unit, onSaved: () -> Unit, onSettings: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -49,6 +49,7 @@ fun HomeScreen(onMeasure: (Mode) -> Unit, onCalculator: () -> Unit, onSaved: () 
             HomeCard(R.string.home_length, R.string.home_length_desc) { onMeasure(Mode.LENGTH) }
             HomeCard(R.string.home_room, R.string.home_room_desc) { onMeasure(Mode.ROOM) }
             HomeCard(R.string.home_wall, R.string.home_wall_desc) { onMeasure(Mode.WALL) }
+            HomeCard(R.string.home_ruler, R.string.home_ruler_desc, onRuler)
             HomeCard(R.string.home_calculator, R.string.home_calculator_desc, onCalculator)
         }
     }

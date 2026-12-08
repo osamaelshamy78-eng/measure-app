@@ -40,6 +40,7 @@ import app.measure.AppGraph
 import app.measure.R
 import app.measure.data.MeasurementEntity
 import app.measure.data.SegmentsCodec
+import app.measure.geometry.formatMm
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -62,7 +63,11 @@ fun SavedScreen(graph: AppGraph, onBack: () -> Unit, onOpen: (Long) -> Unit) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(e.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                e.areaM2?.let { areaText(it, areaUnit) } ?: lengthText(e.totalM, lengthUnit),
+                                when {
+                                    e.areaM2 != null -> areaText(e.areaM2, areaUnit)
+                                    e.type == "RULER" -> "${formatMm(e.totalM * 1000)} ${stringResource(R.string.unit_mm_short)}"
+                                    else -> lengthText(e.totalM, lengthUnit)
+                                },
                                 fontWeight = FontWeight.Bold,
                             )
                         }

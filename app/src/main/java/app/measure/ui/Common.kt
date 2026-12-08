@@ -59,6 +59,7 @@ fun modeLabel(type: String): String = when (type) {
     "WALL" -> stringResource(R.string.mode_WALL)
     "CALC_RECT" -> stringResource(R.string.mode_CALC_RECT)
     "CALC_TRIANGLE" -> stringResource(R.string.mode_CALC_TRIANGLE)
+    "RULER" -> stringResource(R.string.mode_RULER)
     else -> type
 }
 

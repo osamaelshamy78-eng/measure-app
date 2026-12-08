@@ -17,4 +17,4 @@ data class MeasurementEntity(
     val createdAt: Long,
 )
 
-enum class MeasurementType { CALC_RECT, CALC_TRIANGLE }
+enum class MeasurementType { CALC_RECT, CALC_TRIANGLE, RULER }
