@@ -1,3 +1,83 @@
 <resources>
     <string name="app_name">Measure</string>
+
+    <string name="home_title">What do you want to measure?</string>
+    <string name="home_length">Length</string>
+    <string name="home_length_desc">A side or several sides, corner to corner</string>
+    <string name="home_room">Room / land area</string>
+    <string name="home_room_desc">Mark the corners on the floor</string>
+    <string name="home_wall">Wall area</string>
+    <string name="home_wall_desc">Width, then height</string>
+    <string name="home_calculator">Calculator</string>
+    <string name="home_calculator_desc">Type the sizes yourself</string>
+    <string name="saved_title">Saved</string>
+    <string name="settings_title">Settings</string>
+    <string name="back">Back</string>
+
+    <string name="mode_LENGTH">Length</string>
+    <string name="mode_ROOM">Room area</string>
+    <string name="mode_WALL">Wall area</string>
+    <string name="mode_CALC_RECT">Rectangle (calculator)</string>
+    <string name="mode_CALC_TRIANGLE">Triangle (calculator)</string>
+
+    <string name="result_title">Result</string>
+    <string name="result_side">Side %1$d</string>
+    <string name="result_width">Width</string>
+    <string name="result_height">Height</string>
+    <string name="result_total">Total length</string>
+    <string name="result_perimeter">Perimeter</string>
+    <string name="result_area">Area</string>
+    <string name="result_assumed_rectangle">The area assumes the shape is a rectangle</string>
+    <string name="result_warning_self_intersecting">The corners were marked out of order: the outline crosses itself, so the area is not reliable</string>
+    <string name="save">Save</string>
+    <string name="dont_save">Don\'t save</string>
+    <string name="save_prompt">Save this measurement?</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="save_name_title">Name the measurement</string>
+    <string name="save_name_hint">Measurement name</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="saved_empty">Nothing saved yet</string>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete \"%1$s\"?</string>
+
+    <string name="calc_rect">Rectangle</string>
+    <string name="calc_triangle">Triangle</string>
+    <string name="calc_length">Length (%1$s)</string>
+    <string name="calc_width">Width (%1$s)</string>
+    <string name="calc_side">Side %1$d (%2$s)</string>
+    <string name="calc_invalid_input">Enter numbers greater than zero</string>
+    <string name="calc_invalid_triangle">These sides cannot make a triangle</string>
+
+    <string name="settings_length_unit">Length unit</string>
+    <string name="settings_area_unit">Area unit</string>
+    <string name="unit_MM">mm</string>
+    <string name="unit_CM">cm</string>
+    <string name="unit_M">m</string>
+    <string name="unit_INCH">in</string>
+    <string name="unit_FT">ft</string>
+    <string name="unit_M2">m²</string>
+    <string name="unit_CM2">cm²</string>
+    <string name="unit_FT2">ft²</string>
+    <string name="unit_QIRAT">qirat</string>
+    <string name="unit_FEDDAN">feddan</string>
+
+    <string name="measure_add_point">Add point</string>
+    <string name="measure_undo">Undo</string>
+    <string name="measure_finish">Finish</string>
+    <string name="measure_tap_first">Aim at the start point and tap \"Add point\"</string>
+    <string name="measure_wall_width">Mark the bottom corner, then the other bottom corner</string>
+    <string name="measure_wall_height">Now go up to the top of the wall</string>
+    <string name="measure_close_hint">Close the shape at the first corner, or press Finish</string>
+    <string name="continue_corners">Continue the remaining corners for more accuracy</string>
+    <string name="rectangle_area_now">Area as a rectangle: %1$s</string>
+    <string name="hint_find_surface">Move the phone slowly so it can find the surface</string>
+    <string name="hint_tracking_poor">Can\'t see clearly: move slowly, add light and aim at a textured surface</string>
+    <string name="corner_snapped">Corner</string>
+    <string name="camera_permission_needed">The camera is needed to measure. Allow it in the app settings.</string>
+    <string name="grant_permission">Allow camera</string>
+    <string name="ar_not_supported">This phone does not support ARCore, so camera measuring is not available. You can still use the calculator.</string>
+    <string name="ar_needs_update">Install or update \"Google Play Services for AR\" to measure with the camera.</string>
 </resources>

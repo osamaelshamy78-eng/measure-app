@@ -22,3 +22,24 @@ fun formatLength(m: Double, unit: LengthUnit): String =
 
 fun formatArea(m2: Double, unit: AreaUnit): String =
     String.format(Locale.US, "%.${unit.decimals}f", unit.fromM2(m2))
+
+/**
+ * Reads a number typed by the user: Western, Arabic-Indic (٠-٩) or Persian (۰-۹) digits,
+ * with '.', ',' or '٫' as the decimal separator. Returns null for anything else.
+ */
+fun parseUserNumber(text: String): Double? {
+    val normalized = buildString {
+        for (ch in text.trim()) {
+            append(
+                when (ch) {
+                    in '٠'..'٩' -> '0' + (ch - '٠')
+                    in '۰'..'۹' -> '0' + (ch - '۰')
+                    ',', '٫' -> '.'
+                    else -> ch
+                },
+            )
+        }
+    }
+    if (!Regex("""\d+(\.\d*)?|\.\d+""").matches(normalized)) return null
+    return normalized.toDoubleOrNull()
+}

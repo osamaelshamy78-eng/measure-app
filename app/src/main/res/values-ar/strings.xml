@@ -1,3 +1,83 @@
 <resources>
     <string name="app_name">مقاس</string>
+
+    <string name="home_title">عايز تقيس إيه؟</string>
+    <string name="home_length">قياس طول</string>
+    <string name="home_length_desc">ضلع واحد أو أكتر، من ركن لركن</string>
+    <string name="home_room">مساحة أوضة / أرض</string>
+    <string name="home_room_desc">علّم الأركان على الأرضية</string>
+    <string name="home_wall">مساحة حيطة</string>
+    <string name="home_wall_desc">العرض وبعدين الارتفاع</string>
+    <string name="home_calculator">الحاسبة</string>
+    <string name="home_calculator_desc">اكتب المقاسات بإيدك</string>
+    <string name="saved_title">المحفوظات</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="back">رجوع</string>
+
+    <string name="mode_LENGTH">طول</string>
+    <string name="mode_ROOM">مساحة أوضة</string>
+    <string name="mode_WALL">مساحة حيطة</string>
+    <string name="mode_CALC_RECT">مستطيل (الحاسبة)</string>
+    <string name="mode_CALC_TRIANGLE">مثلث (الحاسبة)</string>
+
+    <string name="result_title">النتيجة</string>
+    <string name="result_side">ضلع %1$d</string>
+    <string name="result_width">العرض</string>
+    <string name="result_height">الارتفاع</string>
+    <string name="result_total">الطول الكلي</string>
+    <string name="result_perimeter">المحيط</string>
+    <string name="result_area">المساحة</string>
+    <string name="result_assumed_rectangle">المساحة محسوبة على إن الشكل مستطيل</string>
+    <string name="result_warning_self_intersecting">الأركان متحددة بترتيب غلط، الشكل بيقطع نفسه، فالمساحة مش مضمونة</string>
+    <string name="save">حفظ</string>
+    <string name="dont_save">مش عايز أحفظ</string>
+    <string name="save_prompt">تحب تحفظ القياس ده؟</string>
+    <string name="yes">أيوه</string>
+    <string name="no">لأ</string>
+    <string name="save_name_title">سمّي القياس</string>
+    <string name="save_name_hint">اسم القياس</string>
+    <string name="cancel">إلغاء</string>
+
+    <string name="saved_empty">مفيش حاجة محفوظة لسه</string>
+    <string name="rename">تغيير الاسم</string>
+    <string name="delete">مسح</string>
+    <string name="delete_confirm">تمسح \"%1$s\"؟</string>
+
+    <string name="calc_rect">مستطيل</string>
+    <string name="calc_triangle">مثلث</string>
+    <string name="calc_length">الطول (%1$s)</string>
+    <string name="calc_width">العرض (%1$s)</string>
+    <string name="calc_side">ضلع %1$d (%2$s)</string>
+    <string name="calc_invalid_input">اكتب أرقام أكبر من صفر</string>
+    <string name="calc_invalid_triangle">الأضلاع دي ما تعملش مثلث</string>
+
+    <string name="settings_length_unit">وحدة الطول</string>
+    <string name="settings_area_unit">وحدة المساحة</string>
+    <string name="unit_MM">مم</string>
+    <string name="unit_CM">سم</string>
+    <string name="unit_M">م</string>
+    <string name="unit_INCH">بوصة</string>
+    <string name="unit_FT">قدم</string>
+    <string name="unit_M2">م²</string>
+    <string name="unit_CM2">سم²</string>
+    <string name="unit_FT2">قدم²</string>
+    <string name="unit_QIRAT">قيراط</string>
+    <string name="unit_FEDDAN">فدان</string>
+
+    <string name="measure_add_point">حط نقطة</string>
+    <string name="measure_undo">تراجع</string>
+    <string name="measure_finish">خلصت</string>
+    <string name="measure_tap_first">وجّه على نقطة البداية واضغط \"حط نقطة\"</string>
+    <string name="measure_wall_width">علّم الركن اللي تحت، وبعدين الركن التاني اللي تحت</string>
+    <string name="measure_wall_height">اطلع بقى لحد أعلى الحيطة</string>
+    <string name="measure_close_hint">اقفل الشكل عند أول ركن، أو اضغط خلصت</string>
+    <string name="continue_corners">كمّل باقي الأركان لدقة أعلى</string>
+    <string name="rectangle_area_now">المساحة كمستطيل: %1$s</string>
+    <string name="hint_find_surface">حرّك الموبايل ببطء عشان يلاقي السطح</string>
+    <string name="hint_tracking_poor">الرؤية مش واضحة: حرّك ببطء، زوّد الإضاءة، ووجّه على سطح فيه تفاصيل</string>
+    <string name="corner_snapped">ركن</string>
+    <string name="camera_permission_needed">التطبيق محتاج الكاميرا عشان يقيس. اسمح بيها من إعدادات التطبيق.</string>
+    <string name="grant_permission">اسمح بالكاميرا</string>
+    <string name="ar_not_supported">الموبايل ده ما بيدعمش ARCore، فالقياس بالكاميرا مش متاح. تقدر تستخدم الحاسبة.</string>
+    <string name="ar_needs_update">نزّل أو حدّث \"Google Play Services for AR\" عشان تقيس بالكاميرا.</string>
 </resources>
