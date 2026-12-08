@@ -1,0 +1,151 @@
+package app.measure.geometry.measure
+
+import app.measure.geometry.Plane
+import app.measure.geometry.Ray
+import app.measure.geometry.Vec3
+import app.measure.geometry.assertVec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MeasureSessionTest {
+    private val floor = Plane(Vec3.ZERO, Vec3.UP)
+    private val wall = Plane(Vec3.ZERO, Vec3(0.0, 0.0, 1.0))
+
+    private fun frame(p: Vec3, plane: Plane = floor, tracking: Boolean = true, corners: List<Vec3> = emptyList()) =
+        FrameInput(tracking, Hit(p, plane), Ray(p + plane.normal, -plane.normal), corners)
+
+    private fun MeasureSession.at(x: Double, z: Double, corners: List<Vec3> = emptyList()): Preview =
+        onFrame(frame(Vec3(x, 0.0, z), corners = corners))
+
+    private fun MeasureSession.placeAt(x: Double, z: Double): PlaceResult {
+        at(x, z)
+        return place()
+    }
+
+    @Test fun shakyHandStillMeasuresAStraightSide() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        s.at(0.3, 0.0)
+        s.at(1.0, 0.06)
+        s.at(2.0, -0.05)
+        assertEquals(PlaceResult.ADDED, s.place())
+        assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-6)
+    }
+
+    @Test fun liveLengthIsSmoothed() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        assertEquals(1.0, s.at(1.0, 0.0).liveLengthM!!, 1e-9)
+        val p = s.at(2.0, 0.0)
+        assertTrue(p.liveLengthM!! > 1.0 && p.liveLengthM!! < 2.0)
+    }
+
+    @Test fun lostTrackingBlocksPlacingButKeepsPoints() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        val p = s.onFrame(frame(Vec3(1.0, 0.0, 0.0), tracking = false))
+        assertFalse(p.canPlace)
+        assertEquals(Hint.TRACKING_POOR, p.hint)
+        assertEquals(PlaceResult.BLOCKED, s.place())
+        assertEquals(1, s.points.size)
+        assertEquals(PlaceResult.ADDED, s.placeAt(1.0, 0.0))
+        assertEquals(1.0, s.result()!!.totalM, 1e-9)
+    }
+
+    @Test fun noSurfaceAsksToMoveSlowly() {
+        val p = MeasureSession(Mode.LENGTH).onFrame(FrameInput(true, null, null, emptyList()))
+        assertEquals(Hint.MOVE_SLOWLY_TO_FIND_SURFACE, p.hint)
+        assertFalse(p.canPlace)
+    }
+
+    @Test fun pointTooCloseIsRejected() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        assertEquals(PlaceResult.TOO_CLOSE, s.placeAt(0.005, 0.0))
+        assertNull(s.result())
+    }
+
+    @Test fun snapsToNearbyCorner() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        val corner = Vec3(4.0, 0.0, 0.0)
+        val p = s.at(3.95, 0.0, corners = listOf(corner))
+        assertTrue(p.snappedToCorner)
+        s.place()
+        assertVec(corner, s.points.last())
+    }
+
+    @Test fun snapsToCornerTheUserAimsAtEvenWhenTheLockedLineIsSlightlyOff() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        s.at(0.3, 0.02) // the hand drifted 2 cm just as the direction locked
+        val corner = Vec3(3.0, 0.0, 0.0)
+        val p = s.at(3.0, 0.01, corners = listOf(corner))
+        assertTrue(p.snappedToCorner)
+        s.place()
+        assertVec(corner, s.points.last())
+    }
+
+    @Test fun roomWithTwoSidesAssumesRectangle() {
+        val s = MeasureSession(Mode.ROOM)
+        s.placeAt(0.0, 0.0); s.placeAt(4.0, 0.0); s.placeAt(4.0, 3.0)
+        val r = s.result()!!
+        assertEquals(12.0, r.areaM2!!, 1e-9)
+        assertTrue(r.assumedRectangle)
+    }
+
+    @Test fun closedLShapedRoomUsesTrueArea() {
+        val s = MeasureSession(Mode.ROOM)
+        listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 2.0, 2.0 to 2.0, 2.0 to 3.0, 0.0 to 3.0).forEach { (x, z) -> s.placeAt(x, z) }
+        val p = s.at(0.0, 0.05)
+        assertTrue(p.closing)
+        assertEquals(PlaceResult.CLOSED, s.place())
+        val r = s.result()!!
+        assertEquals(10.0, r.areaM2!!, 1e-9)
+        assertFalse(r.assumedRectangle)
+        assertEquals(6, r.segmentsM.size)
+        assertEquals(14.0, r.totalM, 1e-9)
+        assertNull(r.warning)
+    }
+
+    @Test fun roomStopsAcceptingPointsOnceClosed() {
+        val s = MeasureSession(Mode.ROOM)
+        listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 3.0).forEach { (x, z) -> s.placeAt(x, z) }
+        s.at(0.0, 0.05); s.place()
+        assertFalse(s.at(2.0, 2.0).canPlace)
+    }
+
+    @Test fun bowTieRoomIsFlagged() {
+        val s = MeasureSession(Mode.ROOM)
+        listOf(0.0 to 0.0, 4.0 to 3.0, 4.0 to 0.0, 0.0 to 3.0).forEach { (x, z) -> s.placeAt(x, z) }
+        s.at(0.0, 0.05); s.place()
+        assertEquals(Warning.SELF_INTERSECTING, s.result()!!.warning)
+    }
+
+    @Test fun wallAreaIsWidthTimesHeight() {
+        val s = MeasureSession(Mode.WALL)
+        fun placeOnWall(p: Vec3): PlaceResult { s.onFrame(frame(p, wall)); return s.place() }
+        placeOnWall(Vec3(0.0, 0.0, 0.0))
+        placeOnWall(Vec3(3.2, 0.0, 0.0))
+        assertEquals(PlaceResult.COMPLETE, placeOnWall(Vec3(3.2, 2.8, 0.0)))
+        val r = s.result()!!
+        assertEquals(8.96, r.areaM2!!, 1e-9)
+        assertFalse(r.assumedRectangle)
+    }
+
+    @Test fun undoReopensClosedRoom() {
+        val s = MeasureSession(Mode.ROOM)
+        listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 3.0).forEach { (x, z) -> s.placeAt(x, z) }
+        s.at(0.0, 0.05); s.place()
+        s.undo()
+        val r = s.result()!!
+        assertTrue(r.assumedRectangle)
+        assertEquals(2, r.segmentsM.size)
+        s.undo()
+        assertEquals(2, s.points.size)
+        assertNull(s.result()!!.areaM2)
+    }
+}
