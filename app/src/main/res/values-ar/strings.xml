@@ -74,6 +74,8 @@
     <string name="continue_corners">كمّل باقي الأركان لدقة أعلى</string>
     <string name="rectangle_area_now">المساحة كمستطيل: %1$s</string>
     <string name="hint_find_surface">حرّك الموبايل ببطء عشان يلاقي السطح</string>
+    <string name="hint_aim_wall">وجّه على الحيطة نفسها، فوق الأرضية بشوية</string>
+    <string name="hint_aim_floor">وجّه على الأرضية، عند رجل الحيطة</string>
     <string name="hint_tracking_poor">الرؤية مش واضحة: حرّك ببطء، زوّد الإضاءة، ووجّه على سطح فيه تفاصيل</string>
     <string name="camera_permission_needed">التطبيق محتاج الكاميرا عشان يقيس. اسمح بيها من إعدادات التطبيق.</string>
     <string name="grant_permission">اسمح بالكاميرا</string>

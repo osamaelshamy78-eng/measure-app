@@ -74,6 +74,8 @@
     <string name="continue_corners">Continue the remaining corners for more accuracy</string>
     <string name="rectangle_area_now">Area as a rectangle: %1$s</string>
     <string name="hint_find_surface">Move the phone slowly so it can find the surface</string>
+    <string name="hint_aim_wall">Aim at the wall itself, just above the floor</string>
+    <string name="hint_aim_floor">Aim at the floor, where it meets the wall</string>
     <string name="hint_tracking_poor">Can\'t see clearly: move slowly, add light and aim at a textured surface</string>
     <string name="camera_permission_needed">The camera is needed to measure. Allow it in the app settings.</string>
     <string name="grant_permission">Allow camera</string>

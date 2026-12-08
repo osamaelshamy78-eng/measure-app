@@ -7,6 +7,7 @@ import app.measure.geometry.Ray
 import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
 import app.measure.geometry.isSelfIntersecting
+import app.measure.geometry.isVertical
 import app.measure.geometry.nearestCorner
 import app.measure.geometry.polygonArea
 import app.measure.geometry.rayPlane
@@ -29,7 +30,7 @@ data class Preview(
     val hint: Hint?,
 )
 
-enum class Hint { MOVE_SLOWLY_TO_FIND_SURFACE, TRACKING_POOR }
+enum class Hint { MOVE_SLOWLY_TO_FIND_SURFACE, TRACKING_POOR, AIM_AT_WALL, AIM_AT_FLOOR }
 
 enum class PlaceResult { ADDED, BLOCKED, TOO_CLOSE, CLOSED, COMPLETE }
 
@@ -75,6 +76,18 @@ class MeasureSession(val mode: Mode) {
 
         var snapped = false
         val lockedPlane = plane
+        if (lockedPlane == null) {
+            // The first point fixes the surface for the whole measurement: a wall must start on
+            // the wall and a room on the floor, or every later point is projected onto the wrong one.
+            val surface = input.hit?.plane
+            val wrong = when {
+                surface == null -> null
+                mode == Mode.WALL && !surface.isVertical() -> Hint.AIM_AT_WALL
+                mode == Mode.ROOM && surface.isVertical() -> Hint.AIM_AT_FLOOR
+                else -> null
+            }
+            if (wrong != null) return Preview(null, null, false, false, false, wrong)
+        }
         // Where the crosshair actually points, before the line lock straightens it.
         val aim: Vec3? = if (lockedPlane == null) {
             livePlane = input.hit?.plane

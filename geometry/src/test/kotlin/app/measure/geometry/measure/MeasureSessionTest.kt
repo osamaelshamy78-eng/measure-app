@@ -150,4 +150,25 @@ class MeasureSessionTest {
         assertEquals(2, s.points.size)
         assertNull(s.result()!!.areaM2)
     }
+
+    @Test fun wallModeWillNotStartOnTheFloor() {
+        val s = MeasureSession(Mode.WALL)
+        val p = s.onFrame(frame(Vec3(0.0, 0.0, 0.0), floor))
+        assertFalse(p.canPlace)
+        assertEquals(Hint.AIM_AT_WALL, p.hint)
+        assertEquals(PlaceResult.BLOCKED, s.place())
+    }
+
+    @Test fun roomModeWillNotStartOnAWall() {
+        val s = MeasureSession(Mode.ROOM)
+        val p = s.onFrame(frame(Vec3(0.0, 0.5, 0.0), wall))
+        assertFalse(p.canPlace)
+        assertEquals(Hint.AIM_AT_FLOOR, p.hint)
+        assertEquals(PlaceResult.BLOCKED, s.place())
+    }
+
+    @Test fun lengthModeStartsOnAnySurface() {
+        val s = MeasureSession(Mode.LENGTH)
+        assertTrue(s.onFrame(frame(Vec3(0.0, 0.5, 0.0), wall)).canPlace)
+    }
 }

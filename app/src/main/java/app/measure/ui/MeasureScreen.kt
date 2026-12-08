@@ -164,6 +164,8 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             val instruction = when {
                 preview?.hint == Hint.TRACKING_POOR -> stringResource(R.string.hint_tracking_poor)
                 preview?.hint == Hint.MOVE_SLOWLY_TO_FIND_SURFACE -> stringResource(R.string.hint_find_surface)
+                preview?.hint == Hint.AIM_AT_WALL -> stringResource(R.string.hint_aim_wall)
+                preview?.hint == Hint.AIM_AT_FLOOR -> stringResource(R.string.hint_aim_floor)
                 points.isEmpty() && mode == Mode.WALL -> stringResource(R.string.measure_wall_width)
                 points.isEmpty() -> stringResource(R.string.measure_tap_first)
                 mode == Mode.WALL && points.size == 2 -> stringResource(R.string.measure_wall_height)
