@@ -1,6 +1,7 @@
 package app.measure.settings
 
 import android.content.Context
+import androidx.core.content.edit
 import app.measure.geometry.AreaUnit
 import app.measure.geometry.LengthUnit
 
@@ -10,9 +11,9 @@ class UnitPrefs(context: Context) {
 
     var lengthUnit: LengthUnit
         get() = prefs.getString("length", null)?.let { runCatching { LengthUnit.valueOf(it) }.getOrNull() } ?: LengthUnit.M
-        set(v) = prefs.edit().putString("length", v.name).apply()
+        set(v) = prefs.edit { putString("length", v.name) }
 
     var areaUnit: AreaUnit
         get() = prefs.getString("area", null)?.let { runCatching { AreaUnit.valueOf(it) }.getOrNull() } ?: AreaUnit.M2
-        set(v) = prefs.edit().putString("area", v.name).apply()
+        set(v) = prefs.edit { putString("area", v.name) }
 }

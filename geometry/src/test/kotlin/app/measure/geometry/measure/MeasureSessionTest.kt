@@ -103,6 +103,7 @@ class MeasureSessionTest {
         val p = s.at(0.0, 0.05)
         assertTrue(p.closing)
         assertEquals(PlaceResult.CLOSED, s.place())
+        assertTrue(s.isClosed)
         val r = s.result()!!
         assertEquals(10.0, r.areaM2!!, 1e-9)
         assertFalse(r.assumedRectangle)
@@ -141,6 +142,7 @@ class MeasureSessionTest {
         listOf(0.0 to 0.0, 4.0 to 0.0, 4.0 to 3.0).forEach { (x, z) -> s.placeAt(x, z) }
         s.at(0.0, 0.05); s.place()
         s.undo()
+        assertFalse(s.isClosed)
         val r = s.result()!!
         assertTrue(r.assumedRectangle)
         assertEquals(2, r.segmentsM.size)

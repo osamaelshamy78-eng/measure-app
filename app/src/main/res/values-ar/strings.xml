@@ -75,7 +75,6 @@
     <string name="rectangle_area_now">المساحة كمستطيل: %1$s</string>
     <string name="hint_find_surface">حرّك الموبايل ببطء عشان يلاقي السطح</string>
     <string name="hint_tracking_poor">الرؤية مش واضحة: حرّك ببطء، زوّد الإضاءة، ووجّه على سطح فيه تفاصيل</string>
-    <string name="corner_snapped">ركن</string>
     <string name="camera_permission_needed">التطبيق محتاج الكاميرا عشان يقيس. اسمح بيها من إعدادات التطبيق.</string>
     <string name="grant_permission">اسمح بالكاميرا</string>
     <string name="ar_not_supported">الموبايل ده ما بيدعمش ARCore، فالقياس بالكاميرا مش متاح. تقدر تستخدم الحاسبة.</string>

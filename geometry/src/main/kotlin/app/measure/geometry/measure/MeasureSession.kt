@@ -56,6 +56,8 @@ class MeasureSession(val mode: Mode) {
     private var lock: LineLock? = null
     private val smoother = LowPass()
     private var closed = false
+    /** A room whose outline has been closed back on its first corner. */
+    val isClosed: Boolean get() = closed
 
     private var tracking = false
     private var live: Vec3? = null

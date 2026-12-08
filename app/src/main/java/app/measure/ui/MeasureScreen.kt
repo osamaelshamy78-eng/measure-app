@@ -1,12 +1,236 @@
 package app.measure.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.measure.R
+import app.measure.ResultHolder
+import app.measure.ar.ArGlView
+import app.measure.ar.ArSessionHolder
+import app.measure.ar.ArState
+import app.measure.ar.FrameData
+import app.measure.geometry.formatArea
+import app.measure.geometry.formatLength
+import app.measure.geometry.measure.Hint
+import app.measure.geometry.measure.MeasureSession
 import app.measure.geometry.measure.Mode
+import app.measure.geometry.measure.PlaceResult
+import app.measure.geometry.measure.Preview
 import app.measure.settings.UnitPrefs
+import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Replaced by the AR screen in the next task. */
 @Composable
 fun MeasureScreen(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDone: () -> Unit) {
-    Text(mode.name)
+    val context = LocalContext.current
+    var hasCamera by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+    }
+    val askCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCamera = it }
+    LaunchedEffect(Unit) { if (!hasCamera) askCamera.launch(Manifest.permission.CAMERA) }
+
+    if (!hasCamera) {
+        Message(stringResource(R.string.camera_permission_needed), onBack) {
+            Button(onClick = { askCamera.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.grant_permission)) }
+        }
+        return
+    }
+    ArMeasure(mode, unitPrefs, onBack, onDone)
+}
+
+@Composable
+private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDone: () -> Unit) {
+    val activity = LocalActivity.current ?: return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val holder = remember { ArSessionHolder(activity) }
+    val frames = remember { MutableStateFlow<FrameData?>(null) }
+    val glView = remember { ArGlView(activity, { holder.session }, { frames.value = it }) }
+    var arState by remember { mutableStateOf<ArState>(ArState.Checking) }
+
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    arState = holder.resume()
+                    glView.onResume()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    glView.onPause()
+                    holder.pause()
+                }
+                else -> Unit
+            }
+        }
+        // addObserver replays the current state, so ON_RESUME arrives here if already resumed.
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            glView.onPause()
+            holder.close()
+        }
+    }
+
+    when (arState) {
+        ArState.Unsupported -> return Message(stringResource(R.string.ar_not_supported), onBack)
+        ArState.NeedsUpdate -> return Message(stringResource(R.string.ar_needs_update), onBack)
+        ArState.CameraUnavailable -> return Message(stringResource(R.string.camera_permission_needed), onBack)
+        else -> Unit
+    }
+
+    val session = remember { MeasureSession(mode) }
+    val frame by frames.collectAsState()
+    var preview by remember { mutableStateOf<Preview?>(null) }
+    var points by remember { mutableStateOf(session.points.toList()) }
+    var closed by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val lengthUnit = remember { unitPrefs.lengthUnit }
+    val areaUnit = remember { unitPrefs.areaUnit }
+    val lengthLabel = lengthUnitLabel(lengthUnit)
+    val areaLabel = areaUnitLabel(areaUnit)
+
+    LaunchedEffect(frame) {
+        val f = frame ?: return@LaunchedEffect
+        val before = preview
+        val next = session.onFrame(f.input)
+        if (next.snappedToCorner && before?.snappedToCorner != true) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        preview = next
+    }
+
+    fun finish() {
+        val r = session.result() ?: return
+        ResultHolder.current = r
+        onDone()
+    }
+
+    fun refresh() {
+        points = session.points.toList()
+        closed = session.isClosed
+    }
+
+    BackHandler { onBack() }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
+        MeasureOverlay(frame, points, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
+
+        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Color.White)
+            }
+            val result = session.result()
+            val instruction = when {
+                preview?.hint == Hint.TRACKING_POOR -> stringResource(R.string.hint_tracking_poor)
+                preview?.hint == Hint.MOVE_SLOWLY_TO_FIND_SURFACE -> stringResource(R.string.hint_find_surface)
+                points.isEmpty() && mode == Mode.WALL -> stringResource(R.string.measure_wall_width)
+                points.isEmpty() -> stringResource(R.string.measure_tap_first)
+                mode == Mode.WALL && points.size == 2 -> stringResource(R.string.measure_wall_height)
+                mode == Mode.ROOM && points.size >= 3 && !closed -> stringResource(R.string.measure_close_hint)
+                else -> null
+            }
+            instruction?.let { Banner(it) }
+            if (mode == Mode.ROOM && points.size == 3 && !closed && result?.areaM2 != null) {
+                Banner(
+                    stringResource(R.string.rectangle_area_now, "${formatArea(result.areaM2!!, areaUnit)} $areaLabel") +
+                        "\n" + stringResource(R.string.continue_corners),
+                )
+            }
+        }
+
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(onClick = { session.undo(); refresh() }, enabled = points.isNotEmpty()) {
+                Text(stringResource(R.string.measure_undo))
+            }
+            Button(
+                onClick = {
+                    when (session.place()) {
+                        PlaceResult.COMPLETE, PlaceResult.CLOSED -> { refresh(); finish() }
+                        PlaceResult.ADDED -> {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            refresh()
+                        }
+                        else -> Unit
+                    }
+                },
+                enabled = preview?.canPlace == true,
+            ) { Text(stringResource(R.string.measure_add_point)) }
+            FilledTonalButton(onClick = ::finish, enabled = session.result() != null && points.isNotEmpty()) {
+                Text(stringResource(R.string.measure_finish))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String) {
+    Text(
+        text,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+            .padding(12.dp),
+    )
+}
+
+@Composable
+private fun Message(text: String, onBack: () -> Unit, action: @Composable () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxSize().statusBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        action()
+        FilledTonalButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+    }
 }
