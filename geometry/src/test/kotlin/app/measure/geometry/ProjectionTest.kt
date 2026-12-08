@@ -2,6 +2,7 @@ package app.measure.geometry
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,4 +36,21 @@ class ProjectionTest {
     @Test fun pointBehindCameraIsNotVisible() {
         assertFalse(worldToScreen(Vec3(0.0, 0.0, 1.0), identity, proj, 1000, 1000).visible)
     }
+
+    @Test fun segmentStartingBehindTheCameraIsCutAtTheCamera() {
+        val seg = segmentToScreen(Vec3(1.0, 0.0, 1.0), Vec3(0.0, 0.0, -1.0), identity, proj, 1000, 1000, near = 0.1)!!
+        assertEquals(2750f, seg.first.x, 1e-2f)
+        assertEquals(500f, seg.first.y, 1e-2f)
+        assertEquals(500f, seg.second.x, 1e-3f)
+        assertEquals(500f, seg.second.y, 1e-3f)
+    }
+
+    @Test fun segmentFullyInFrontIsUnchanged() {
+        val seg = segmentToScreen(Vec3(0.5, 0.5, -1.0), Vec3(0.0, 0.0, -1.0), identity, proj, 1000, 1000)!!
+        assertEquals(750f, seg.first.x, 1e-3f)
+        assertEquals(250f, seg.first.y, 1e-3f)
+    }
+
+    @Test fun segmentFullyBehindIsNull() =
+        assertNull(segmentToScreen(Vec3(0.0, 0.0, 1.0), Vec3(1.0, 0.0, 2.0), identity, proj, 1000, 1000))
 }

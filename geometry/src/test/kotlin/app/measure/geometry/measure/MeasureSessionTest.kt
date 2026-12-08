@@ -32,7 +32,8 @@ class MeasureSessionTest {
         s.at(1.0, 0.06)
         s.at(2.0, -0.05)
         assertEquals(PlaceResult.ADDED, s.place())
-        assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-6)
+        // The end is where the crosshair is: a 5 cm sideways wobble at 2 m adds < 1 mm.
+        assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-3)
     }
 
     @Test fun liveLengthIsSmoothed() {
@@ -170,5 +171,32 @@ class MeasureSessionTest {
     @Test fun lengthModeStartsOnAnySurface() {
         val s = MeasureSession(Mode.LENGTH)
         assertTrue(s.onFrame(frame(Vec3(0.0, 0.5, 0.0), wall)).canPlace)
+    }
+
+    // Regression (owner's video): the first 20 cm of crosshair movement went the wrong way,
+    // the old hard lock fixed that direction, and the reading went up and down or showed 0.00 m.
+    @Test fun lineFollowsTheAimEvenIfTheFirstMovementWentTheOtherWay() {
+        val s = MeasureSession(Mode.ROOM)
+        s.placeAt(0.0, 0.0)
+        s.at(0.0, -0.3)
+        assertVec(Vec3(1.0, 0.0, 0.0), s.at(1.0, 0.0).livePoint!!)
+        assertVec(Vec3(2.0, 0.0, 0.0), s.at(2.0, 0.0).livePoint!!)
+        s.at(3.0, 0.0)
+        s.place()
+        assertEquals(3.0, s.result()!!.segmentsM.single(), 1e-9)
+    }
+
+    @Test fun walkingAwayMakesTheReadingGrowSteadily() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        s.at(0.0, 0.3) // turning the phone first
+        var previous = 0.0
+        for (i in 1..30) {
+            val wobble = if (i % 2 == 0) 0.02 else -0.02
+            val shown = s.at(i * 0.1, wobble).liveLengthM!!
+            // From 40 cm on the user is walking away from both the start and the turning point.
+            if (i >= 4) assertTrue("reading went down at step $i: $shown < $previous", shown >= previous)
+            previous = shown
+        }
     }
 }

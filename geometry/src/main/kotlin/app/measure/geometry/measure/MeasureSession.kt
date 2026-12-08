@@ -1,6 +1,5 @@
 package app.measure.geometry.measure
 
-import app.measure.geometry.LineLock
 import app.measure.geometry.LowPass
 import app.measure.geometry.Plane
 import app.measure.geometry.Ray
@@ -12,6 +11,7 @@ import app.measure.geometry.nearestCorner
 import app.measure.geometry.polygonArea
 import app.measure.geometry.rayPlane
 import app.measure.geometry.rectangleArea
+import app.measure.geometry.straighten
 
 enum class Mode { LENGTH, ROOM, WALL }
 
@@ -54,7 +54,6 @@ class MeasureSession(val mode: Mode) {
     val points: List<Vec3> get() = _points
 
     private var plane: Plane? = null
-    private var lock: LineLock? = null
     private val smoother = LowPass()
     private var closed = false
     /** A room whose outline has been closed back on its first corner. */
@@ -88,22 +87,22 @@ class MeasureSession(val mode: Mode) {
             }
             if (wrong != null) return Preview(null, null, false, false, false, wrong)
         }
-        // Where the crosshair actually points, before the line lock straightens it.
+        // Where the crosshair actually points, kept on the measuring surface.
         val aim: Vec3? = if (lockedPlane == null) {
             livePlane = input.hit?.plane
             input.hit?.point
         } else {
             input.centerRay?.let { rayPlane(it, lockedPlane) } ?: input.hit?.point
         }
-        var p: Vec3? = if (lockedPlane == null) aim else aim?.let { lock!!.update(it) }
+        val last0 = _points.lastOrNull()
+        var p: Vec3? = if (lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
         if (p != null) {
             val first = _points.firstOrNull()
             if (mode == Mode.ROOM && _points.size >= 3 && first != null && p.distanceTo(first) <= Thresholds.CLOSE_SNAP_M) {
                 p = first
                 closing = true
             } else {
-                // Check the straightened point first, then the aim point: if the lock
-                // drifted a little, the corner the user is pointing at still wins.
+                // Check the straightened point first, then the raw aim point.
                 (nearestCorner(p!!, input.corners) ?: aim?.let { nearestCorner(it, input.corners) })
                     ?.let { p = it; snapped = true }
             }
@@ -129,7 +128,6 @@ class MeasureSession(val mode: Mode) {
         }
         if (plane == null) plane = livePlane ?: return PlaceResult.BLOCKED
         _points += p
-        lock = LineLock(p, plane!!)
         smoother.reset()
         return if (mode == Mode.WALL && _points.size == 3) PlaceResult.COMPLETE else PlaceResult.ADDED
     }
@@ -143,12 +141,7 @@ class MeasureSession(val mode: Mode) {
         _points.removeAt(_points.lastIndex)
         smoother.reset()
         val last = _points.lastOrNull()
-        if (last == null) {
-            plane = null
-            lock = null
-        } else {
-            lock = LineLock(last, plane!!)
-        }
+        if (last == null) plane = null
     }
 
     fun result(): MeasureResult? {

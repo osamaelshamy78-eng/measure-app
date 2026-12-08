@@ -57,9 +57,10 @@ Three entries: **Length**, **Area**, **Calculator**, plus **Saved**.
 ### 5.2 Length and chained measuring (the core flow)
 1. A crosshair sits in the middle of the screen. The app waits until ARCore finds a plane (floor or wall) and says "Move the phone slowly to detect the surface".
 2. The user taps to drop the **first point**, for example at the bottom corner of a wall. The point is anchored on the detected **surface**, not in the air.
-3. As the user moves along, the **direction locks** once the crosshair has travelled about 20 cm from the start. From then on, the end point is the crosshair's hit position **projected onto the locked line, on that plane**. Hand shake, tilt and up-and-down movement therefore cannot bend or move the line. A live counter shows the length, for example 1.50 m.
+3. As the user moves along, the end point is **where the crosshair's ray meets the surface of the first point**. The side is the straight line from the last point to that end, so it always goes exactly where the user points. Raising or tilting the phone does not lift the end off the surface. A live counter shows the length, for example 1.50 m, in a large label just above the crosshair, so it stays on screen even when the start point is behind the user.
+   *Changed 2026-12-08 after the owner's first device test:* the original design locked the direction after the first 20 cm. On the phone, that lock caught the direction while the user was still turning, so the reading went up and down or showed 0.00 m. The lock was removed.
 4. **Smoothing:** the displayed length passes through a low-pass filter, so it does not flicker.
-5. **Axis snap:** while the direction is still being chosen, a line within about 5° of horizontal or vertical (on a wall plane) snaps to it exactly.
+5. **Axis snap:** on a wall, a side within about 5° of horizontal or vertical snaps to it exactly.
 6. **Corner stop:**
    - *Automatic:* where two detected wall planes meet the floor plane, their intersection gives a corner point. When the locked line comes within about 8 cm of a corner, it snaps there and stops with a short vibration.
    - *Manual:* the user taps to set the corner. Auto-snap only helps; it is never required, because white walls and dim light often go undetected.
@@ -118,6 +119,6 @@ Three entries: **Length**, **Area**, **Calculator**, plus **Saved**.
 
 ## 8. Left to the builder
 
-- Exact thresholds (20 cm lock distance, 5° axis snap, 8 cm corner snap, 10 cm close snap, the filter constant). These start as named constants and are tuned after the owner's device test.
+- Exact thresholds (5° axis snap, 8 cm corner snap, 10 cm close snap, the filter constant). These start as named constants and are tuned after the owner's device test.
 - Visual styling, icon and colours.
 - Whether a debug APK is attached to a GitHub release so the owner can install it.

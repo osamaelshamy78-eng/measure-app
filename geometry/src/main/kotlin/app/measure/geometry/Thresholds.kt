@@ -2,8 +2,6 @@ package app.measure.geometry
 
 /** Tuning constants (metres / degrees). Adjust after device testing. */
 object Thresholds {
-    /** Distance moved from the start point before a side's direction locks. */
-    const val LOCK_DISTANCE_M = 0.20
     /** A wall line within this angle of vertical/horizontal snaps to it. */
     const val AXIS_SNAP_DEG = 5.0
     /** The live point snaps to a detected corner within this distance. */

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 import app.measure.ar.FrameData
 import app.measure.geometry.Vec3
 import app.measure.geometry.measure.Preview
+import app.measure.geometry.segmentToScreen
 import app.measure.geometry.worldToScreen
 import app.measure.ui.theme.Accent
 
@@ -46,6 +47,17 @@ fun MeasureOverlay(
                 return if (s.visible) Offset(s.x, s.y) else null
             }
 
+            fun bigLabel(text: String, at: Offset) {
+                val layout = measurer.measure(text, TextStyle(color = Color.Black, fontSize = 26.sp, fontWeight = FontWeight.Bold))
+                val pad = 14f
+                val topLeft = Offset(at.x - layout.size.width / 2f - pad, at.y - layout.size.height / 2f - pad)
+                drawRoundRect(
+                    LineColor, topLeft,
+                    Size(layout.size.width + 2 * pad, layout.size.height + 2 * pad), CornerRadius(20f),
+                )
+                drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad))
+            }
+
             fun label(text: String, at: Offset) {
                 val layout = measurer.measure(text, TextStyle(color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 val pad = 8f
@@ -57,30 +69,37 @@ fun MeasureOverlay(
                 drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad))
             }
 
+            fun segment(a: Vec3, b: Vec3): Pair<Offset, Offset>? =
+                segmentToScreen(a, b, frame.view, frame.projection, size.width.toInt(), size.height.toInt())
+                    ?.let { (p, q) -> Offset(p.x, p.y) to Offset(q.x, q.y) }
+
+            fun onScreen(o: Offset) = o.x in 0f..size.width && o.y in 0f..size.height
+
             val sides = points.zipWithNext() + if (closed && points.size > 2) listOf(points.last() to points.first()) else emptyList()
             for ((a, b) in sides) {
-                val sa = screen(a); val sb = screen(b)
-                if (sa != null && sb != null) {
-                    drawLine(LineColor, sa, sb, strokeWidth = 7f)
-                    label(sideLabel(a.distanceTo(b)), (sa + sb) / 2f)
-                }
+                val seg = segment(a, b) ?: continue
+                drawLine(LineColor, seg.first, seg.second, strokeWidth = 7f)
+                val mid = (seg.first + seg.second) / 2f
+                if (onScreen(mid)) label(sideLabel(a.distanceTo(b)), mid)
             }
             points.mapNotNull(::screen).forEach { dot(it) }
 
             val live = preview?.livePoint
             val last = points.lastOrNull()
             if (live != null && last != null && !closed) {
-                val sa = screen(last); val sb = screen(live)
-                if (sa != null && sb != null) {
+                segment(last, live)?.let { (sa, sb) ->
                     drawLine(
                         Color.White, sa, sb, strokeWidth = 6f,
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(24f, 16f)),
                     )
-                    preview.liveLengthM?.let { label(sideLabel(it), (sa + sb) / 2f) }
                 }
             }
             if (live != null && (preview.snappedToCorner || preview.closing)) {
                 screen(live)?.let { drawCircle(SnapColor, 34f, it, style = Stroke(6f)) }
+            }
+            // The live reading sits just above the crosshair, so it never leaves the screen.
+            if (last != null && !closed) {
+                preview?.liveLengthM?.let { bigLabel(sideLabel(it), Offset(centre.x, centre.y - 90f)) }
             }
         }
         crosshair(centre, preview?.canPlace == true)
