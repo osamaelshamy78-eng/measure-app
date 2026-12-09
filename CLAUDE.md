@@ -11,6 +11,11 @@ Android ARCore measuring app (Arabic first). Spec: `docs/superpowers/specs/2026-
 - `:geometry` is pure Kotlin: no Android imports. All maths and the measuring state machine live there, with tests.
 - Internal units are metres / m²; convert only for display (`Units.kt`).
 - Thresholds are constants in `Thresholds.kt`; tune them there.
-- No paid or cloud Google services, no network permission. Data stays on the device (Room).
+- No paid or cloud Google services. Data stays on the device (Room). INTERNET is used only to check and download updates from GitHub Releases (`update/`).
 - Every user-facing string goes in both `res/values` and `res/values-ar`.
 - AR behaviour cannot be tested here (no device): keep logic in `:geometry`, keep `app/.../ar` thin.
+
+## Releases and updates
+- `.github/workflows/release.yml` runs on every push: tests, builds a release APK signed with the key from the `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` secrets (alias `measure`), and publishes it as release `v<versionCode>` (`versionCode` = run number + 100).
+- The app reads `releases/latest` on launch and offers a newer version (`update/Updater.kt`, `ui/UpdatePrompt.kt`).
+- The signing key never goes in the repo. Losing it means every user must uninstall once to move to a new key.
