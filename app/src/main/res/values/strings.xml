@@ -68,6 +68,8 @@
     <string name="measure_undo">Undo</string>
     <string name="measure_finish">Finish</string>
     <string name="measure_tap_first">Aim at the start point and tap \"Add point\"</string>
+    <string name="measure_tap_end">Now aim at the end point and tap \"Add point\"</string>
+    <string name="measure_last_and_total">Last side %1$s · Total %2$s</string>
     <string name="measure_wall_width">Mark the bottom corner, then the other bottom corner</string>
     <string name="measure_wall_height">Now go up to the top of the wall</string>
     <string name="measure_close_hint">Close the shape at the first corner, or press Finish</string>

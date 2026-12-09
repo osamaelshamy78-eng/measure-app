@@ -68,6 +68,8 @@
     <string name="measure_undo">تراجع</string>
     <string name="measure_finish">خلصت</string>
     <string name="measure_tap_first">وجّه على نقطة البداية واضغط \"حط نقطة\"</string>
+    <string name="measure_tap_end">دلوقتي وجّه على آخر المسافة واضغط \"حط نقطة\"</string>
+    <string name="measure_last_and_total">آخر ضلع %1$s · الإجمالي %2$s</string>
     <string name="measure_wall_width">علّم الركن اللي تحت، وبعدين الركن التاني اللي تحت</string>
     <string name="measure_wall_height">اطلع بقى لحد أعلى الحيطة</string>
     <string name="measure_close_hint">اقفل الشكل عند أول ركن، أو اضغط خلصت</string>

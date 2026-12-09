@@ -199,4 +199,33 @@ class MeasureSessionTest {
             previous = shown
         }
     }
+
+    @Test fun placedPointAveragesTheLastSteadyAims() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        s.at(2.01, 0.0); s.at(1.99, 0.01); s.at(2.0, -0.01)
+        s.at(2.01, 0.01) // the hand twitches as the button is pressed
+        s.place()
+        val placed = s.points.last()
+        assertTrue("placed $placed is not near (2,0,0)", placed.distanceTo(Vec3(2.0, 0.0, 0.0)) < 0.005)
+    }
+
+    @Test fun movingToANewSpotStartsTheAverageAgain() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        repeat(5) { s.at(1.0, 0.0) }
+        s.at(2.0, 0.0)
+        s.place()
+        assertVec(Vec3(2.0, 0.0, 0.0), s.points.last())
+    }
+
+    @Test fun snappedCornerIsNotBlurredByTheAverage() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        val corner = Vec3(3.0, 0.0, 0.0)
+        s.at(2.98, 0.01, corners = listOf(corner))
+        s.at(3.01, -0.01, corners = listOf(corner))
+        s.place()
+        assertVec(corner, s.points.last())
+    }
 }

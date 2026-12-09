@@ -66,12 +66,32 @@ class MeasureSession(val mode: Mode) {
 
     private val complete: Boolean get() = closed || (mode == Mode.WALL && _points.size >= 3)
 
+    /** Recent aim points while the crosshair rests on one spot (see [steady]). */
+    private val recent = ArrayDeque<Vec3>()
+
+    /**
+     * Averages the last few aim points while the crosshair stays within
+     * [Thresholds.STEADY_RADIUS_M], so a twitch as the button is pressed does not move the point.
+     * Moving further starts a new average.
+     */
+    private fun steady(p: Vec3): Vec3 {
+        if (recent.isNotEmpty() && p.distanceTo(recent.last()) > Thresholds.STEADY_RADIUS_M) recent.clear()
+        recent.addLast(p)
+        while (recent.size > Thresholds.STEADY_FRAMES) recent.removeFirst()
+        var sum = Vec3.ZERO
+        for (q in recent) sum += q
+        return sum * (1.0 / recent.size)
+    }
+
     fun onFrame(input: FrameInput): Preview {
         tracking = input.tracking
         closing = false
         live = null
         livePlane = null
-        if (!input.tracking) return Preview(null, null, false, false, false, Hint.TRACKING_POOR)
+        if (!input.tracking) {
+            recent.clear()
+            return Preview(null, null, false, false, false, Hint.TRACKING_POOR)
+        }
 
         var snapped = false
         val lockedPlane = plane
@@ -96,6 +116,7 @@ class MeasureSession(val mode: Mode) {
         }
         val last0 = _points.lastOrNull()
         var p: Vec3? = if (lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
+        p = p?.let(::steady)
         if (p != null) {
             val first = _points.firstOrNull()
             if (mode == Mode.ROOM && _points.size >= 3 && first != null && p.distanceTo(first) <= Thresholds.CLOSE_SNAP_M) {
@@ -128,6 +149,7 @@ class MeasureSession(val mode: Mode) {
         }
         if (plane == null) plane = livePlane ?: return PlaceResult.BLOCKED
         _points += p
+        recent.clear()
         smoother.reset()
         return if (mode == Mode.WALL && _points.size == 3) PlaceResult.COMPLETE else PlaceResult.ADDED
     }
@@ -139,6 +161,7 @@ class MeasureSession(val mode: Mode) {
         }
         if (_points.isEmpty()) return
         _points.removeAt(_points.lastIndex)
+        recent.clear()
         smoother.reset()
         val last = _points.lastOrNull()
         if (last == null) plane = null

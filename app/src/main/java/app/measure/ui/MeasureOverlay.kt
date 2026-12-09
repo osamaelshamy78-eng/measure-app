@@ -8,7 +8,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -27,8 +26,8 @@ private val LineColor = Accent
 private val SnapColor = Color(0xFF00E676)
 
 /**
- * Draws the measurement over the camera image: placed sides with their lengths, the live
- * dashed side to the crosshair, corner-snap ring and the crosshair itself.
+ * Draws the measurement over the camera image: placed sides with their lengths, a target
+ * marker where the next point will land, and the crosshair.
  */
 @Composable
 fun MeasureOverlay(
@@ -45,17 +44,6 @@ fun MeasureOverlay(
             fun screen(p: Vec3): Offset? {
                 val s = worldToScreen(p, frame.view, frame.projection, size.width.toInt(), size.height.toInt())
                 return if (s.visible) Offset(s.x, s.y) else null
-            }
-
-            fun bigLabel(text: String, at: Offset) {
-                val layout = measurer.measure(text, TextStyle(color = Color.Black, fontSize = 26.sp, fontWeight = FontWeight.Bold))
-                val pad = 14f
-                val topLeft = Offset(at.x - layout.size.width / 2f - pad, at.y - layout.size.height / 2f - pad)
-                drawRoundRect(
-                    LineColor, topLeft,
-                    Size(layout.size.width + 2 * pad, layout.size.height + 2 * pad), CornerRadius(20f),
-                )
-                drawText(layout, topLeft = Offset(topLeft.x + pad, topLeft.y + pad))
             }
 
             fun label(text: String, at: Offset) {
@@ -84,26 +72,22 @@ fun MeasureOverlay(
             }
             points.mapNotNull(::screen).forEach { dot(it) }
 
+            // While the user walks to the next point nothing is measured: only a target marker
+            // shows where the point will land. The side appears once both ends are placed.
             val live = preview?.livePoint
-            val last = points.lastOrNull()
-            if (live != null && last != null && !closed) {
-                segment(last, live)?.let { (sa, sb) ->
-                    drawLine(
-                        Color.White, sa, sb, strokeWidth = 6f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(24f, 16f)),
-                    )
-                }
-            }
-            if (live != null && (preview.snappedToCorner || preview.closing)) {
-                screen(live)?.let { drawCircle(SnapColor, 34f, it, style = Stroke(6f)) }
-            }
-            // The live reading sits just above the crosshair, so it never leaves the screen.
-            if (last != null && !closed) {
-                preview?.liveLengthM?.let { bigLabel(sideLabel(it), Offset(centre.x, centre.y - 90f)) }
+            if (live != null && !closed) {
+                screen(live)?.let { target(it, snapped = preview.snappedToCorner || preview.closing) }
             }
         }
         crosshair(centre, preview?.canPlace == true)
     }
+}
+
+private fun DrawScope.target(at: Offset, snapped: Boolean) {
+    val color = if (snapped) SnapColor else Color.White
+    drawCircle(Color.Black.copy(alpha = 0.35f), 22f, at)
+    drawCircle(color, 22f, at, style = Stroke(5f))
+    drawCircle(color, 6f, at)
 }
 
 private fun DrawScope.dot(at: Offset) {

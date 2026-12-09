@@ -40,6 +40,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -61,6 +62,7 @@ import app.measure.geometry.measure.Mode
 import app.measure.geometry.measure.PlaceResult
 import app.measure.geometry.measure.Preview
 import app.measure.settings.UnitPrefs
+import app.measure.ui.theme.Accent
 import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
@@ -168,11 +170,23 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                 preview?.hint == Hint.AIM_AT_FLOOR -> stringResource(R.string.hint_aim_floor)
                 points.isEmpty() && mode == Mode.WALL -> stringResource(R.string.measure_wall_width)
                 points.isEmpty() -> stringResource(R.string.measure_tap_first)
+                points.size == 1 && mode != Mode.WALL -> stringResource(R.string.measure_tap_end)
                 mode == Mode.WALL && points.size == 2 -> stringResource(R.string.measure_wall_height)
                 mode == Mode.ROOM && points.size >= 3 && !closed -> stringResource(R.string.measure_close_hint)
                 else -> null
             }
             instruction?.let { Banner(it) }
+            // The measured result, shown once a side exists (never while walking to a point).
+            if (result != null && points.size >= 2) {
+                val text = if (result.segmentsM.size == 1 || mode == Mode.WALL) {
+                    "${formatLength(result.segmentsM.last(), lengthUnit)} $lengthLabel"
+                } else {
+                    stringResource(R.string.measure_last_and_total,
+                        "${formatLength(result.segmentsM.last(), lengthUnit)} $lengthLabel",
+                        "${formatLength(result.totalM, lengthUnit)} $lengthLabel")
+                }
+                BigReading(text)
+            }
             if (mode == Mode.ROOM && points.size == 3 && !closed && result?.areaM2 != null) {
                 Banner(
                     stringResource(R.string.rectangle_area_now, "${formatArea(result.areaM2!!, areaUnit)} $areaLabel") +
@@ -207,6 +221,22 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             }
         }
     }
+}
+
+@Composable
+private fun BigReading(text: String) {
+    Text(
+        text,
+        color = Color.Black,
+        textAlign = TextAlign.Center,
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(Accent, RoundedCornerShape(16.dp))
+            .padding(12.dp),
+    )
 }
 
 @Composable

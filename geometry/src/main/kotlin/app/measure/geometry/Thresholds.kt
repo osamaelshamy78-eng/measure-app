@@ -2,6 +2,10 @@ package app.measure.geometry
 
 /** Tuning constants (metres / degrees). Adjust after device testing. */
 object Thresholds {
+    /** Aim points within this distance of each other count as "holding still" and are averaged. */
+    const val STEADY_RADIUS_M = 0.05
+    /** How many recent aim points are averaged when a point is placed (about 1/3 s at 30 fps). */
+    const val STEADY_FRAMES = 10
     /** A wall line within this angle of vertical/horizontal snaps to it. */
     const val AXIS_SNAP_DEG = 5.0
     /** The live point snaps to a detected corner within this distance. */
