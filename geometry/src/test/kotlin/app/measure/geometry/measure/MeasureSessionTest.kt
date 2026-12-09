@@ -228,4 +228,20 @@ class MeasureSessionTest {
         s.place()
         assertVec(corner, s.points.last())
     }
+
+    // ARCore refines its map as the user moves; anchored points report their corrected positions.
+    @Test fun anchoredPointsFollowTrackingCorrections() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0); s.placeAt(2.0, 0.0)
+        assertTrue(s.updatePoints(listOf(Vec3(0.0, 0.0, 0.01), Vec3(2.02, 0.0, 0.01))))
+        assertVec(Vec3(2.02, 0.0, 0.01), s.points.last())
+        assertEquals(2.02, s.result()!!.segmentsM.single(), 1e-9)
+    }
+
+    @Test fun correctionsForADifferentNumberOfPointsAreIgnored() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0); s.placeAt(2.0, 0.0)
+        assertFalse(s.updatePoints(listOf(Vec3(9.0, 0.0, 0.0))))
+        assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-9)
+    }
 }

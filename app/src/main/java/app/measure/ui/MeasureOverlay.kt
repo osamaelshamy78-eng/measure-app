@@ -64,13 +64,12 @@ fun MeasureOverlay(
             fun onScreen(o: Offset) = o.x in 0f..size.width && o.y in 0f..size.height
 
             val sides = points.zipWithNext() + if (closed && points.size > 2) listOf(points.last() to points.first()) else emptyList()
+            // Sides and points are drawn in GL with the camera image (MarkerRenderer); only labels here.
             for ((a, b) in sides) {
                 val seg = segment(a, b) ?: continue
-                drawLine(LineColor, seg.first, seg.second, strokeWidth = 7f)
                 val mid = (seg.first + seg.second) / 2f
                 if (onScreen(mid)) label(sideLabel(a.distanceTo(b)), mid)
             }
-            points.mapNotNull(::screen).forEach { dot(it) }
 
             // While the user walks to the next point nothing is measured: only a target marker
             // shows where the point will land. The side appears once both ends are placed.
@@ -88,11 +87,6 @@ private fun DrawScope.target(at: Offset, snapped: Boolean) {
     drawCircle(Color.Black.copy(alpha = 0.35f), 22f, at)
     drawCircle(color, 22f, at, style = Stroke(5f))
     drawCircle(color, 6f, at)
-}
-
-private fun DrawScope.dot(at: Offset) {
-    drawCircle(Color.White, 13f, at)
-    drawCircle(LineColor, 9f, at)
 }
 
 private fun DrawScope.crosshair(c: Offset, active: Boolean) {

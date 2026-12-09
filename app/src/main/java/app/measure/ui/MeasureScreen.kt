@@ -136,6 +136,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     LaunchedEffect(frame) {
         val f = frame ?: return@LaunchedEffect
         val before = preview
+        if (session.updatePoints(f.anchorPoints)) points = session.points.toList()
         val next = session.onFrame(f.input)
         if (next.snappedToCorner && before?.snappedToCorner != true) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         preview = next
@@ -150,6 +151,14 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     fun refresh() {
         points = session.points.toList()
         closed = session.isClosed
+        glView.closedShape = closed
+    }
+
+    fun undo() {
+        val hadPoints = session.points.size
+        session.undo()
+        if (session.points.size < hadPoints) glView.removeLastAnchor()
+        refresh()
     }
 
     BackHandler { onBack() }
@@ -200,12 +209,14 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(onClick = { session.undo(); refresh() }, enabled = points.isNotEmpty()) {
+            FilledTonalButton(onClick = ::undo, enabled = points.isNotEmpty()) {
                 Text(stringResource(R.string.measure_undo))
             }
             Button(
                 onClick = {
-                    when (session.place()) {
+                    val placed = session.place()
+                    if (placed == PlaceResult.ADDED || placed == PlaceResult.COMPLETE) glView.addAnchor(session.points.last())
+                    when (placed) {
                         PlaceResult.COMPLETE, PlaceResult.CLOSED -> { refresh(); finish() }
                         PlaceResult.ADDED -> {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

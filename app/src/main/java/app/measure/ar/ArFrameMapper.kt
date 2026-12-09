@@ -23,11 +23,13 @@ class FrameData(
     val projection: FloatArray,
     val width: Int,
     val height: Int,
+    /** Current positions of the placed points' anchors, in placing order. */
+    val anchorPoints: List<Vec3> = emptyList(),
 )
 
 /** Turns an ARCore frame into the plain geometry types the measuring logic uses. */
 object ArFrameMapper {
-    fun map(session: Session, frame: Frame, width: Int, height: Int): FrameData {
+    fun map(session: Session, frame: Frame, width: Int, height: Int, anchorPoints: List<Vec3>): FrameData {
         val camera = frame.camera
         val view = FloatArray(16)
         val proj = FloatArray(16)
@@ -35,7 +37,7 @@ object ArFrameMapper {
         camera.getProjectionMatrix(proj, 0, 0.05f, 100f)
 
         val tracking = camera.trackingState == TrackingState.TRACKING
-        if (!tracking) return FrameData(FrameInput(false, null, null, emptyList()), view, proj, width, height)
+        if (!tracking) return FrameData(FrameInput(false, null, null, emptyList()), view, proj, width, height, anchorPoints)
 
         val pose = camera.displayOrientedPose
         val forward = axis(pose, 2).let { Vec3(-it.x, -it.y, -it.z) }
@@ -43,7 +45,7 @@ object ArFrameMapper {
 
         val hit = centerHit(frame, width, height)
         val corners = detectCorners(session)
-        return FrameData(FrameInput(true, hit, ray, corners), view, proj, width, height)
+        return FrameData(FrameInput(true, hit, ray, corners), view, proj, width, height, anchorPoints)
     }
 
     private fun centerHit(frame: Frame, width: Int, height: Int): Hit? {
@@ -86,7 +88,7 @@ object ArFrameMapper {
 
     private fun toPlane(p: ArPlane): Plane = Plane(position(p.centerPose), axis(p.centerPose, 1))
 
-    private fun position(p: Pose) = Vec3(p.tx().toDouble(), p.ty().toDouble(), p.tz().toDouble())
+    fun position(p: Pose) = Vec3(p.tx().toDouble(), p.ty().toDouble(), p.tz().toDouble())
 
     private fun axis(p: Pose, i: Int): Vec3 {
         val a = when (i) { 0 -> p.xAxis; 1 -> p.yAxis; else -> p.zAxis }

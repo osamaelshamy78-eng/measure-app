@@ -5,6 +5,9 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
 import android.view.WindowManager
+import app.measure.geometry.Vec3
+import com.google.ar.core.Anchor
+import com.google.ar.core.Pose
 import com.google.ar.core.Session
 import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.SessionPausedException
@@ -19,6 +22,13 @@ class ArGlView(
 ) : GLSurfaceView(context) {
 
     private val background = BackgroundRenderer()
+    private val markers = MarkerRenderer()
+
+    /** Anchors of the placed points. Only touched on the GL thread. */
+    private val anchors = ArrayList<Anchor>()
+
+    /** Set from the UI: a room outline closed back on its first corner. */
+    @Volatile var closedShape = false
     @Volatile private var width = 0
     @Volatile private var height = 0
     private var geometryChanged = true
@@ -32,6 +42,7 @@ class ArGlView(
             override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
                 GLES20.glClearColor(0f, 0f, 0f, 1f)
                 background.create()
+                markers.create()
                 textureSession = null
             }
 
@@ -47,6 +58,7 @@ class ArGlView(
                 val session = sessionProvider() ?: return
                 if (width == 0 || height == 0) return
                 if (textureSession !== session) {
+                    anchors.clear()
                     session.setCameraTextureName(background.textureId)
                     textureSession = session
                     geometryChanged = true
@@ -63,10 +75,24 @@ class ArGlView(
                     return
                 }
                 background.draw(frame)
-                onFrame(ArFrameMapper.map(session, frame, width, height))
+                val placed = anchors.map { ArFrameMapper.position(it.pose) }
+                val data = ArFrameMapper.map(session, frame, width, height, placed)
+                markers.draw(placed, closedShape, data.view, data.projection, width, height)
+                onFrame(data)
             }
         })
         renderMode = RENDERMODE_CONTINUOUSLY
+    }
+
+    /** Anchors a newly placed point so it follows ARCore's map corrections. */
+    fun addAnchor(p: Vec3) = queueEvent {
+        val session = sessionProvider() ?: return@queueEvent
+        runCatching { session.createAnchor(Pose.makeTranslation(p.x.toFloat(), p.y.toFloat(), p.z.toFloat())) }
+            .onSuccess { anchors += it }
+    }
+
+    fun removeLastAnchor() = queueEvent {
+        anchors.removeLastOrNull()?.detach()
     }
 
     @Suppress("DEPRECATION")

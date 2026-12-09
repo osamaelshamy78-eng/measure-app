@@ -154,6 +154,16 @@ class MeasureSession(val mode: Mode) {
         return if (mode == Mode.WALL && _points.size == 3) PlaceResult.COMPLETE else PlaceResult.ADDED
     }
 
+    /**
+     * Replaces the placed points with their latest tracked positions (ARCore anchors move as
+     * its map is refined). Ignored, returning false, unless there is one position per point.
+     */
+    fun updatePoints(positions: List<Vec3>): Boolean {
+        if (positions.size != _points.size || positions.isEmpty()) return false
+        for (i in positions.indices) _points[i] = positions[i]
+        return true
+    }
+
     fun undo() {
         if (closed) {
             closed = false
