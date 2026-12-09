@@ -15,12 +15,14 @@ import app.measure.ui.RulerScreen
 import app.measure.ui.SavedDetailScreen
 import app.measure.ui.SavedScreen
 import app.measure.ui.SettingsScreen
+import app.measure.ui.UpdatePrompt
 
 @Composable
 fun MeasureApp(graph: AppGraph) {
     val nav = rememberNavController()
     fun home() = nav.popBackStack("home", inclusive = false)
 
+    UpdatePrompt()
     NavHost(nav, startDestination = "home") {
         composable("home") {
             HomeScreen(

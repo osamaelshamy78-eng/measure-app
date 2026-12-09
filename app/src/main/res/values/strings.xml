@@ -97,4 +97,13 @@
     <string name="ruler_calibrated">Calibrated</string>
     <string name="unit_mm_short">mm</string>
     <string name="unit_cm_short">cm</string>
+
+    <string name="update_title">Update available</string>
+    <string name="update_body">Version %1$s is ready. Install it now? Your saved measurements stay.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_permission">Allow “Install unknown apps” for Measure, then come back and tap Try again.</string>
+    <string name="update_failed">The download failed. Check the internet and try again.</string>
 </resources>
