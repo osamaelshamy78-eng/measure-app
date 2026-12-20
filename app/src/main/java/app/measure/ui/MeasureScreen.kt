@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -74,6 +77,7 @@ import app.measure.settings.UnitPrefs
 import app.measure.share.PhotoLabels
 import app.measure.ui.theme.Accent
 import app.measure.ui.theme.OnAccent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -150,6 +154,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
 
     LaunchedEffect(frame) {
         val f = frame ?: return@LaunchedEffect
+        if (frozen != null) return@LaunchedEffect
         val before = preview
         if (session.updatePoints(f.anchorPoints)) points = session.points.toList()
         val next = session.onFrame(f.input)
@@ -163,19 +168,28 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     var torch by remember { mutableStateOf(false) }
     var tips by remember { mutableStateOf(!unitPrefs.tipsSeen) }
 
-    /** The camera picture with the sizes written on it; null when no side is in view. */
-    suspend fun snapshot(): Bitmap? {
-        val corners = session.points.toList()
-        val sides = session.links.map { (a, b) -> corners[a] to corners[b] }
-        return withTimeoutOrNull(1500) {
-            suspendCancellableCoroutine { done ->
-                glView.capture { picture, data ->
-                    val shows = picture != null && data != null &&
-                        PhotoLabels.draw(picture, data, sides) { "${formatLength(it, lengthUnit)} $lengthLabel" } > 0
-                    if (done.isActive) done.resume(if (shows) picture else null)
-                }
+    /** The picture that stays on screen once both ends are placed, so nothing can move any more. */
+    var frozen by remember { mutableStateOf<Bitmap?>(null) }
+
+    /**
+     * The camera picture with the sizes written on it. Null when no side is in view, unless
+     * [anyView]; the points are taken from the very frame in the picture.
+     */
+    suspend fun snapshot(anyView: Boolean = false): Bitmap? = withTimeoutOrNull(1500) {
+        val wanted = session.points.size
+        while (true) {
+            val (picture, data) = suspendCancellableCoroutine<Pair<Bitmap?, FrameData?>> { done ->
+                glView.capture { p, d -> if (done.isActive) done.resume(p to d) }
             }
+            val corners = data?.anchorPoints.orEmpty()
+            // The frame may be from just before the last point reached the camera thread.
+            if (picture == null || data == null || corners.size != wanted) { delay(40); continue }
+            val sides = session.links.map { (a, b) -> corners[a] to corners[b] }
+            val shown = PhotoLabels.draw(picture, data, sides) { "${formatLength(it, lengthUnit)} $lengthLabel" }
+            if (anyView) session.updatePoints(corners)
+            return@withTimeoutOrNull if (shown > 0 || anyView) picture else null
         }
+        @Suppress("UNREACHABLE_CODE") null
     }
 
     fun finish() {
@@ -185,7 +199,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
         val approximate = frame?.approximate == true
         scope.launch {
             ResultHolder.current = if (r.warning == null && approximate) r.copy(warning = Warning.ESTIMATED) else r
-            ResultHolder.photo = photo ?: snapshot()
+            ResultHolder.photo = photo ?: frozen ?: snapshot()
             onDone()
         }
     }
@@ -207,7 +221,8 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-        MeasureOverlay(frame, points, session.links, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
+        frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        if (frozen == null) MeasureOverlay(frame, points, session.links, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
 
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -218,7 +233,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                     if (holder.setTorch(!torch)) torch = !torch
                     else Toast.makeText(activity, R.string.measure_torch_failed, Toast.LENGTH_SHORT).show()
                 }, on = torch) { Icon(painterResource(R.drawable.ic_torch), stringResource(R.string.measure_torch)) }
-                if (points.size >= 2) {
+                if (points.size >= 2 && frozen == null) {
                     RoundTool({
                         scope.launch {
                             val taken = snapshot()
@@ -231,6 +246,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             }
             val result = session.result()
             val instruction = when {
+                frozen != null -> null
                 preview?.hint == Hint.TRACKING_POOR -> stringResource(R.string.hint_tracking_poor)
                 preview?.hint == Hint.MOVE_SLOWLY_TO_FIND_SURFACE -> stringResource(R.string.hint_find_surface)
                 preview?.hint == Hint.AIM_AT_FLOOR -> stringResource(R.string.hint_aim_floor)
@@ -255,7 +271,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                 }
                 // Marked as approximate until ARCore has found the real surface under each point.
                 BigReading(if (frame?.approximate == true) "≈ $text" else text)
-                if (frame?.approximate == true) Banner(stringResource(R.string.measure_approximate))
+                if (frame?.approximate == true && frozen == null) Banner(stringResource(R.string.measure_approximate))
             }
             if (mode == Mode.ROOM && points.size == 3 && !closed && result?.areaM2 != null) {
                 Banner(
@@ -270,26 +286,28 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(onClick = ::undo, enabled = points.isNotEmpty()) {
+            FilledTonalButton(onClick = { frozen = null; undo() }, enabled = points.isNotEmpty()) {
                 Text(stringResource(R.string.measure_undo))
             }
             Button(
                 onClick = {
+                    if (frozen != null) { frozen = null; return@Button }
                     val placed = session.place()
-                    if (placed == PlaceResult.ADDED || placed == PlaceResult.COMPLETE) glView.addAnchor(session.points.last(), session.lastPlacedEstimateEye)
+                    if (placed == PlaceResult.ADDED || placed == PlaceResult.COMPLETE) glView.addAnchor(session.points.last(), session.lastPlacedEstimateEye, session.lastPlacedNormal)
                     when (placed) {
                         PlaceResult.COMPLETE, PlaceResult.CLOSED -> { refresh(); finish() }
                         PlaceResult.ADDED -> {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             refresh()
+                            if (mode == Mode.LENGTH && session.points.size >= 2) scope.launch { frozen = snapshot(anyView = true); points = session.points.toList() }
                         }
                         else -> Unit
                     }
                 },
-                enabled = preview?.canPlace == true && !finishing,
+                enabled = (preview?.canPlace == true || frozen != null) && !finishing,
                 modifier = Modifier.heightIn(min = 56.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
-            ) { Text(stringResource(R.string.measure_add_point)) }
+            ) { Text(stringResource(if (frozen != null) R.string.measure_another_side else R.string.measure_add_point)) }
             FilledTonalButton(onClick = ::finish, enabled = session.result() != null && points.isNotEmpty() && !finishing) {
                 Text(stringResource(R.string.measure_finish))
             }

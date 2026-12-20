@@ -132,6 +132,10 @@ class MeasureSession(val mode: Mode) {
     /** Where the camera was, if the last placed point rests on an estimated depth; else null. */
     var lastPlacedEstimateEye: Vec3? = null
         private set
+    /** The surface direction at the last placed point, or null if it hangs in the air or sits on a known corner. */
+    var lastPlacedNormal: Vec3? = null
+        private set
+    private var liveSolid = false
     private val estimated = mutableListOf<Boolean>()
     private var liveEstimated = false
     private var eye: Vec3? = null
@@ -279,7 +283,9 @@ class MeasureSession(val mode: Mode) {
         liveEstimated = if (offSurface) hit?.onSurface == false else if (mode == Mode.LENGTH) estimated.last() else estimated.first()
         val last0 = _points.lastOrNull()
         // A point hanging above its foot has no surface of its own to be corrected to.
-        if (upright != null || (mode == Mode.WALL && liveRole == Role.HEIGHT)) liveEstimated = false
+        val inAir = upright != null || (mode == Mode.WALL && liveRole == Role.HEIGHT)
+        if (inAir) liveEstimated = false
+        liveSolid = !inAir
         val free = offSurface || upright != null || mode == Mode.WALL
         var p: Vec3? = if (free || lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
         p = p?.let(::steady)
@@ -291,7 +297,7 @@ class MeasureSession(val mode: Mode) {
             } else if (upright == null && liveRole != Role.HEIGHT) {
                 // Check the straightened point first, then the raw aim point.
                 (nearestCorner(p!!, input.corners) ?: aim?.let { nearestCorner(it, input.corners) })
-                    ?.let { p = it; snapped = true; liveEstimated = false }
+                    ?.let { p = it; snapped = true; liveEstimated = false; liveSolid = false }
             }
         }
         live = p
@@ -321,6 +327,7 @@ class MeasureSession(val mode: Mode) {
         normals += surface.normal
         estimated += liveEstimated
         lastPlacedEstimateEye = if (liveEstimated) eye else null
+        lastPlacedNormal = if (liveSolid) surface.normal else null
         recent.clear()
         smoother.reset()
         return if (mode == Mode.WALL && _points.size == 3) PlaceResult.COMPLETE else PlaceResult.ADDED

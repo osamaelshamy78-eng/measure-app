@@ -7,9 +7,11 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
 import android.view.WindowManager
+import app.measure.geometry.PatchDepth
 import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
 import com.google.ar.core.Anchor
+import com.google.ar.core.Frame
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
@@ -34,7 +36,10 @@ class ArGlView(
     private val anchors = ArrayList<Placed>()
 
     /** A placed point; [eye] is where it was aimed from while its depth is only an estimate. */
-    private class Placed(var anchor: Anchor, var eye: Vec3?)
+    private class Placed(var anchor: Anchor, var eye: Vec3?, val depth: PatchDepth?)
+
+    private val finder = SpotFinder()
+    private var lastFrame: Frame? = null
 
     @Volatile private var capture: ((Bitmap?, FrameData?) -> Unit)? = null
 
@@ -74,6 +79,8 @@ class ArGlView(
                 if (textureSession !== session) {
                     anchors.clear()
                     ArFrameMapper.reset()
+                    finder.reset()
+                    lastFrame = null
                     session.setCameraTextureName(background.textureId)
                     textureSession = session
                     geometryChanged = true
@@ -90,7 +97,14 @@ class ArGlView(
                     return
                 }
                 background.draw(frame)
-                if (frame.camera.trackingState == TrackingState.TRACKING) anchors.forEach { refine(session, it) }
+                if (frame.camera.trackingState == TrackingState.TRACKING) {
+                    lastFrame = frame
+                    val view = finder.onFrame(frame)
+                    anchors.forEach { placed ->
+                        if (view != null && placed.depth?.add(view) == true) settle(session, placed)
+                        refine(session, placed)
+                    }
+                }
                 val placed = anchors.map { ArFrameMapper.position(it.anchor.pose) }
                 val data = ArFrameMapper.map(session, frame, width, height, placed, anchors.any { it.eye != null })
                 // Without tracking the camera pose is frozen while the image keeps moving, so the
@@ -107,9 +121,24 @@ class ArGlView(
     }
 
     /** Anchors a newly placed point so it follows ARCore's map corrections. */
-    fun addAnchor(p: Vec3, estimateEye: Vec3?) = queueEvent {
+    fun addAnchor(p: Vec3, estimateEye: Vec3?, normal: Vec3?) = queueEvent {
         val session = sessionProvider() ?: return@queueEvent
-        anchorAt(session, p)?.let { anchors += Placed(it, estimateEye) }
+        val anchor = anchorAt(session, p) ?: return@queueEvent
+        // A null normal marks a point in the air, such as the top of a wall: nothing to look for.
+        val depth = if (normal == null) null else lastFrame?.let { finder.start(it, p, normal) }
+        val placed = Placed(anchor, estimateEye, depth)
+        anchors += placed
+        settle(session, placed)
+    }
+
+    /** Moves a point to where several views agree it is; this beats any guess or detected surface. */
+    private fun settle(session: Session, placed: Placed) {
+        val spot = placed.depth?.spot() ?: return
+        placed.eye = null
+        if (spot.distanceTo(ArFrameMapper.position(placed.anchor.pose)) <= Thresholds.REFINE_MIN_M) return
+        val better = anchorAt(session, spot) ?: return
+        placed.anchor.detach()
+        placed.anchor = better
     }
 
     private fun anchorAt(session: Session, p: Vec3): Anchor? =

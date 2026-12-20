@@ -220,4 +220,5 @@
     <string name="pick_saved_use">Work it out</string>
     <string name="extra_walls">Single walls added</string>
     <string name="type_sizes">Type the sizes instead</string>
+    <string name="measure_another_side">Add a side</string>
 </resources>

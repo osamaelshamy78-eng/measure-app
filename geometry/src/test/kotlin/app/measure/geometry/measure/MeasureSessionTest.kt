@@ -176,8 +176,10 @@ class MeasureSessionTest {
         val s = MeasureSession(Mode.WALL)
         s.onFrame(FrameInput(true, null, Ray(camera, (-camera).normalized()), emptyList(), floor, false)); s.place()
         assertEquals(camera, s.lastPlacedEstimateEye)
+        assertEquals(Vec3.UP, s.lastPlacedNormal)
         s.blind(Vec3(0.0, 2.0, 0.0)); s.place()
         assertNull(s.lastPlacedEstimateEye)
+        assertNull(s.lastPlacedNormal)
     }
 
     @Test fun undoingTheHeightAsksForItAgain() {

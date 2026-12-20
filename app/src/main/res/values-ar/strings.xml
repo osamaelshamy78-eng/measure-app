@@ -220,4 +220,5 @@
     <string name="pick_saved_use">حساب</string>
     <string name="extra_walls">جدران مقيسة منفردة</string>
     <string name="type_sizes">إدخال المقاسات يدويًا</string>
+    <string name="measure_another_side">ضلع آخر</string>
 </resources>
