@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -105,8 +106,8 @@ class ScreensTest {
         shoot("project") { ProjectContent(ProjectEntity(1, "شقة الشارقة", 0), rows.take(2), estimates, labels, {}, {}, {}, {}, {}, {}, {}) }
         shoot("saved") { SavedScreen(graph, {}, {}, {}) }
         shoot("calculator") { CalculatorScreen(graph, {}, {}) }
-        shoot("level") { LevelContent(Tilt(true, 3.0, -2.0, 3.6)) }
-        shoot("level_edge") { LevelContent(Tilt(false, 0.0, 0.0, 0.1)) }
+        shoot("level") { Surface { LevelContent(Tilt(true, 3.0, -2.0, 3.6)) } }
+        shoot("level_edge") { Surface { LevelContent(Tilt(false, 0.0, 0.0, 0.1)) } }
         shoot("convert") { ConvertScreen {} }
         shoot("settings") { SettingsScreen(graph.unitPrefs) {} }
         shoot("home_en_dark") { EnglishDark { HomeScreen(rows.take(1), labels::main, nowhere) } }

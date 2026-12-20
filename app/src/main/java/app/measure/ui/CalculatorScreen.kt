@@ -86,10 +86,10 @@ fun CalculatorScreen(graph: AppGraph, onBack: () -> Unit, onSaved: () -> Unit) {
                 Panel {
                     for (i in 0 until shape.fields) {
                         val label = when {
-                            shape == Shape.TRIANGLE -> stringResource(R.string.calc_side, i + 1, unit)
+                            shape == Shape.TRIANGLE -> stringResource(R.string.calc_side, "${i + 1}", unit)
                             shape == Shape.CIRCLE -> stringResource(R.string.calc_diameter, unit)
                             i == 2 -> stringResource(R.string.calc_height, unit)
-                            shape == Shape.TRAPEZOID -> stringResource(R.string.calc_parallel, i + 1, unit)
+                            shape == Shape.TRAPEZOID -> stringResource(R.string.calc_parallel, "${i + 1}", unit)
                             i == 0 -> stringResource(R.string.calc_length, unit)
                             else -> stringResource(R.string.calc_width, unit)
                         }

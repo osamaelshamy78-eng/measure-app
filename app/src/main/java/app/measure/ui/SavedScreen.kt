@@ -107,7 +107,7 @@ fun SavedScreen(graph: AppGraph, onBack: () -> Unit, onOpen: (Long) -> Unit, onP
                 }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(list, key = { it.id }) { p ->
-                        Wide(R.drawable.ic_folder, p.name, stringResource(R.string.project_count, p.measurements), p.cost?.let(labels::money)) { onProject(p.id) }
+                        Wide(R.drawable.ic_folder, p.name, stringResource(R.string.project_count, "${p.measurements}"), p.cost?.let(labels::money)) { onProject(p.id) }
                     }
                 }
             }

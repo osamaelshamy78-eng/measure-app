@@ -21,7 +21,7 @@
     <string name="mode_CALC_TRIANGLE">Triangle (calculator)</string>
 
     <string name="result_title">Result</string>
-    <string name="result_side">Side %1$d</string>
+    <string name="result_side">Side %1$s</string>
     <string name="result_width">Width</string>
     <string name="result_height">Height</string>
     <string name="result_total">Total length</string>
@@ -48,7 +48,7 @@
     <string name="calc_triangle">Triangle</string>
     <string name="calc_length">Length (%1$s)</string>
     <string name="calc_width">Width (%1$s)</string>
-    <string name="calc_side">Side %1$d (%2$s)</string>
+    <string name="calc_side">Side %1$s (%2$s)</string>
     <string name="calc_invalid_input">Enter numbers greater than zero</string>
     <string name="calc_invalid_triangle">These sides cannot make a triangle</string>
 
@@ -123,10 +123,10 @@
     <string name="job_tiles">Tiles</string>
     <string name="job_wallpaper">Wallpaper</string>
     <string name="job_skirting">Skirting</string>
-    <string name="pack_paint">cans</string>
-    <string name="pack_tiles">boxes</string>
-    <string name="pack_wallpaper">rolls</string>
-    <string name="pack_skirting">pieces</string>
+    <string name="pack_paint">can</string>
+    <string name="pack_tiles">box</string>
+    <string name="pack_wallpaper">roll</string>
+    <string name="pack_skirting">piece</string>
     <string name="surface_walls">Walls</string>
     <string name="surface_floor">Floor</string>
     <string name="surface_ceiling">Ceiling</string>
@@ -166,7 +166,7 @@
     <string name="project_name">Project name</string>
     <string name="project_none">No project</string>
     <string name="project_choose">Which project?</string>
-    <string name="project_count">Measurements: %1$d</string>
+    <string name="project_count">Measurements: %1$s</string>
     <string name="project_delete_note">Its measurements stay in the saved list.</string>
     <string name="project_is_empty">Nothing here yet. Save a measurement and choose this project.</string>
     <string name="share_text">Share</string>
@@ -179,7 +179,7 @@
     <string name="calc_box">Volume</string>
     <string name="calc_diameter">Diameter (%1$s)</string>
     <string name="calc_diameter_label">Diameter</string>
-    <string name="calc_parallel">Parallel side %1$d (%2$s)</string>
+    <string name="calc_parallel">Parallel side %1$s (%2$s)</string>
     <string name="calc_height">Height (%1$s)</string>
     <string name="calc_volume">Volume</string>
     <string name="calc_litres">%1$s litres</string>
@@ -211,4 +211,5 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_tips">How to measure</string>
     <string name="add">Add</string>
+    <string name="pack_count">%1$s × %2$s</string>
 </resources>

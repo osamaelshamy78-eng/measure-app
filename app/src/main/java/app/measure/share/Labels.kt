@@ -64,7 +64,7 @@ fun sideLabel(c: Context, type: String, i: Int): String = when {
     type == "WALL" && i == 1 -> c.getString(R.string.result_height)
     type == "CALC_CIRCLE" -> c.getString(R.string.calc_diameter_label)
     type == "CALC_TRAPEZOID" && i == 2 -> c.getString(R.string.result_height)
-    else -> c.getString(R.string.result_side, i + 1)
+    else -> c.getString(R.string.result_side, "${i + 1}")
 }
 
 fun formatMoney(v: Double): String = String.format(Locale.US, "%,.2f", v)
@@ -98,7 +98,7 @@ class Labels(private val c: Context, prefs: UnitPrefs) {
 
     fun estimate(e: EstimateEntity): Pair<String, String> {
         val job = Job.valueOf(e.job)
-        return "${c.getString(jobRes(job))} · ${e.place}" to "${e.packs} ${c.getString(packRes(job))}"
+        return "${c.getString(jobRes(job))} · ${e.place}" to c.getString(R.string.pack_count, "${e.packs}", c.getString(packRes(job)))
     }
 
     fun summary(e: MeasurementEntity): String =

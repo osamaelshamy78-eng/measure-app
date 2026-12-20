@@ -19,3 +19,10 @@ Android ARCore measuring app (Arabic first). Spec: `docs/superpowers/specs/2026-
 - `.github/workflows/release.yml` runs on every push: tests, builds a release APK signed with the key from the `KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` secrets (alias `measure`), and publishes it as release `v<versionCode>` (`versionCode` = run number + 100).
 - The app reads `releases/latest` on launch and offers a newer version (`update/Updater.kt`, `ui/UpdatePrompt.kt`).
 - The signing key never goes in the repo. Losing it means every user must uninstall once to move to a new key.
+- `.github/workflows/check.yml` tests and builds `dev/**` branches without publishing, and force-pushes pictures of every non-camera screen to the `dev-screens` branch (`ScreensTest`). Look at them after any UI change.
+
+## What is where
+- `geometry/Materials.kt`: paint, tiles, wallpaper, skirting. `Outline.kt`: floor plans. `Level.kt`: spirit level.
+- `share/`: plan drawing (`PlanPainter`, used on screen and in the PDF), photo labels, `ReportPdf`, Android share sheet.
+- Database version 2. Any schema change needs a migration and a case in `MigrationTest`: saved measurements must survive updates.
+- Digits are always Western: pass numbers to strings as text (`%1$s`), never `%d`.

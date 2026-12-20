@@ -21,7 +21,7 @@
     <string name="mode_CALC_TRIANGLE">مثلث (الحاسبة)</string>
 
     <string name="result_title">النتيجة</string>
-    <string name="result_side">ضلع %1$d</string>
+    <string name="result_side">ضلع %1$s</string>
     <string name="result_width">العرض</string>
     <string name="result_height">الارتفاع</string>
     <string name="result_total">الطول الكلي</string>
@@ -48,7 +48,7 @@
     <string name="calc_triangle">مثلث</string>
     <string name="calc_length">الطول (%1$s)</string>
     <string name="calc_width">العرض (%1$s)</string>
-    <string name="calc_side">ضلع %1$d (%2$s)</string>
+    <string name="calc_side">ضلع %1$s (%2$s)</string>
     <string name="calc_invalid_input">اكتب أرقام أكبر من صفر</string>
     <string name="calc_invalid_triangle">الأضلاع دي ما تعملش مثلث</string>
 
@@ -166,7 +166,7 @@
     <string name="project_name">اسم المشروع</string>
     <string name="project_none">من غير مشروع</string>
     <string name="project_choose">أنهي مشروع؟</string>
-    <string name="project_count">القياسات: %1$d</string>
+    <string name="project_count">القياسات: %1$s</string>
     <string name="project_delete_note">القياسات نفسها هتفضل في المحفوظات.</string>
     <string name="project_is_empty">لسه مفيش حاجة هنا. احفظ قياس واختار المشروع ده.</string>
     <string name="share_text">مشاركة</string>
@@ -179,7 +179,7 @@
     <string name="calc_box">حجم</string>
     <string name="calc_diameter">القطر (%1$s)</string>
     <string name="calc_diameter_label">القطر</string>
-    <string name="calc_parallel">ضلع متوازي %1$d (%2$s)</string>
+    <string name="calc_parallel">ضلع متوازي %1$s (%2$s)</string>
     <string name="calc_height">الارتفاع (%1$s)</string>
     <string name="calc_volume">الحجم</string>
     <string name="calc_litres">%1$s لتر</string>
@@ -211,4 +211,5 @@
     <string name="settings_version">النسخة %1$s</string>
     <string name="settings_tips">إزاي أقيس صح</string>
     <string name="add">ضيف</string>
+    <string name="pack_count">%1$s %2$s</string>
 </resources>

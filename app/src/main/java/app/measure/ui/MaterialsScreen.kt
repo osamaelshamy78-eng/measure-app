@@ -189,7 +189,7 @@ fun MaterialsScreen(graph: AppGraph, onBack: () -> Unit) {
                     return@Panel
                 }
                 Text(stringResource(R.string.need_title), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
-                Text("${need.packs} ${stringResource(packRes(job))}", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.pack_count, "${need.packs}", stringResource(packRes(job))), style = MaterialTheme.typography.headlineMedium)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (job == Job.SKIRTING) {
                     ValueRow(stringResource(R.string.need_net_length), labels.length(need.netSize))
