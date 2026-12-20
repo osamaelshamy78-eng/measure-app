@@ -13,7 +13,7 @@ class MeasurementRepository(
 
     suspend fun get(id: Long): MeasurementEntity? = dao.get(id)
 
-    suspend fun save(name: String, result: MeasureResult): Long = dao.insert(
+    suspend fun save(name: String, result: MeasureResult, projectId: Long? = null, photo: String? = null): Long = dao.insert(
         MeasurementEntity(
             name = cleanName(name),
             type = result.mode.name,
@@ -22,6 +22,9 @@ class MeasurementRepository(
             areaM2 = result.areaM2,
             assumedRectangle = result.assumedRectangle,
             createdAt = clock(),
+            outline = OutlineCodec.encode(result.outline),
+            photo = photo,
+            projectId = projectId,
         ),
     )
 

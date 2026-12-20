@@ -17,6 +17,20 @@ class UnitPrefs(context: Context) {
         get() = prefs.getString("area", null)?.let { runCatching { AreaUnit.valueOf(it) }.getOrNull() } ?: AreaUnit.M2
         set(v) = prefs.edit { putString("area", v.name) }
 
+    /** "ar", "en", or null to follow the phone. */
+    var language: String?
+        get() = prefs.getString("language", null)
+        set(v) = prefs.edit { putString("language", v) }
+
+    /** Written after prices; null until the user picks one. */
+    var currency: String?
+        get() = prefs.getString("currency", null)
+        set(v) = prefs.edit { putString("currency", v) }
+
+    var tipsSeen: Boolean
+        get() = prefs.getBoolean("tips_seen", false)
+        set(v) = prefs.edit { putBoolean("tips_seen", v) }
+
     /** On-screen ruler correction from the card calibration; 1.0 = trust the phone's dpi. */
     var rulerCalibration: Double
         get() = prefs.getFloat("ruler_calibration", 1f).toDouble()

@@ -1,6 +1,8 @@
 package app.measure.ar
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
@@ -13,6 +15,8 @@ import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.SessionPausedException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -31,6 +35,8 @@ class ArGlView(
 
     /** A placed point; [eye] is where it was aimed from while its depth is only an estimate. */
     private class Placed(var anchor: Anchor, var eye: Vec3?)
+
+    @Volatile private var capture: ((Bitmap?, FrameData?) -> Unit)? = null
 
     /** Set from the UI: a room outline closed back on its first corner. */
     @Volatile var closedShape = false
@@ -86,6 +92,10 @@ class ArGlView(
                 // Without tracking the camera pose is frozen while the image keeps moving, so the
                 // points would travel with the phone. Hide them until tracking is back.
                 if (data.input.tracking) markers.draw(placed, closedShape, data.view, data.projection, width, height)
+                capture?.let { done ->
+                    capture = null
+                    if (data.input.tracking) done(readScreen(), data) else done(null, null)
+                }
                 onFrame(data)
             }
         })
@@ -117,6 +127,23 @@ class ArGlView(
     fun removeLastAnchor() = queueEvent {
         anchors.removeLastOrNull()?.anchor?.detach()
     }
+
+    /** Takes the next frame as a picture: the camera image with the points and sides on it. */
+    fun capture(done: (Bitmap?, FrameData?) -> Unit) {
+        capture = done
+    }
+
+    private fun readScreen(): Bitmap? = runCatching {
+        val pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
+        GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
+        GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+        pixels.rewind()
+        val raw = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        raw.copyPixelsFromBuffer(pixels)
+        // GL rows run bottom to top.
+        val flip = Matrix().apply { postScale(1f, -1f) }
+        Bitmap.createBitmap(raw, 0, 0, width, height, flip, false).copy(Bitmap.Config.ARGB_8888, true)
+    }.getOrNull()
 
     @Suppress("DEPRECATION")
     private fun displayRotation(): Int =
