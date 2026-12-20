@@ -3,6 +3,7 @@ package app.measure.ui
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Surface
@@ -25,11 +26,20 @@ import app.measure.data.MeasurementEntity
 import app.measure.data.ProjectEntity
 import app.measure.geometry.CoverSource
 import app.measure.geometry.P2
+import app.measure.geometry.Plane
+import app.measure.geometry.Ray
+import app.measure.geometry.ShotView
 import app.measure.geometry.Tilt
+import app.measure.geometry.Vec3
+import app.measure.geometry.allInView
 import app.measure.geometry.measure.MeasureResult
 import app.measure.geometry.measure.Mode
+import app.measure.geometry.rayPlane
+import app.measure.geometry.sheetFor
 import app.measure.share.Labels
+import app.measure.share.Panorama
 import app.measure.share.ReportPdf
+import app.measure.share.Shot
 import app.measure.ui.theme.MeasureTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -138,5 +148,53 @@ class ScreensTest {
         )
         pictures.forEachIndexed { i, p -> save("report_$i", p) }
         assertTrue(pictures.size in 1..3)
+    }
+
+    /**
+     * A wall meeting a tiled floor, 3 m long, seen through a narrow camera that walks along it:
+     * the joined picture must show both ends, each on its own coloured mark.
+     */
+    @Test fun wholeMeasurementInOnePicture() {
+        val a = Vec3(0.0, 0.0, 0.0)
+        val b = Vec3(3.0, 0.0, 0.0)
+        val w = 270
+        val h = 593
+        val shots = (0..8).map { i ->
+            val eye = Vec3(0.3 + i * 0.3, 1.3, 1.6)
+            val back = (eye - Vec3(i * 0.375, 0.0, 0.0)).normalized()
+            val right = Vec3.UP.cross(back).normalized()
+            val up = back.cross(right)
+            val view = floatArrayOf(
+                right.x.toFloat(), up.x.toFloat(), back.x.toFloat(), 0f,
+                right.y.toFloat(), up.y.toFloat(), back.y.toFloat(), 0f,
+                right.z.toFloat(), up.z.toFloat(), back.z.toFloat(), 0f,
+                (-right.dot(eye)).toFloat(), (-up.dot(eye)).toFloat(), (-back.dot(eye)).toFloat(), 1f,
+            )
+            val fy = 1.5f
+            val fx = fy * h / w
+            val projection = floatArrayOf(fx, 0f, 0f, 0f, 0f, fy, 0f, 0f, 0f, 0f, -1f, -1f, 0f, 0f, -0.1f, 0f)
+            val pixels = IntArray(w * h) { k ->
+                val dir = right * (((k % w) / (w / 2.0) - 1) / fx) + up * ((1 - (k / w) / (h / 2.0)) / fy) - back
+                val ground = rayPlane(Ray(eye, dir), Plane(Vec3.ZERO, Vec3.UP))
+                if (ground != null && ground.z > 0) {
+                    val near = listOf(a to 0xFFD02020.toInt(), b to 0xFF2050D0.toInt()).firstOrNull { it.first.distanceTo(ground) < 0.12 }
+                    near?.second ?: if (ground.x.mod(0.6) < 0.015 || ground.z.mod(0.6) < 0.015) 0xFF807868.toInt() else 0xFFCFC8B8.toInt()
+                } else {
+                    val wall = rayPlane(Ray(eye, dir), Plane(Vec3.ZERO, Vec3(0.0, 0.0, 1.0)))
+                    if (wall != null && wall.y < 0.1) 0xFFB8A888.toInt() else if (wall != null && wall.x.mod(1.0) < 0.02) 0xFF909090.toInt() else 0xFFE6E2DC.toInt()
+                }
+            }
+            Shot(Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888), ShotView(view, projection, w, h, Ray(eye, -back)))
+        }
+        assertTrue("one view must not be enough", shots.none { allInView(listOf(a, b), it.view.view, it.view.projection, w, h) })
+        val whole = Panorama.make(listOf(a, b), listOf(0 to 1), shots) { "3.00 م" }!!
+        save("panorama", whole)
+        val sheet = sheetFor(listOf(a, b), shots.map { it.view })!!
+        val scale = whole.width / sheet.width
+        fun colourNear(p: Vec3, dx: Int): Int = whole.getPixel((sheet.x(p) * scale).toInt() + dx, (sheet.y(p) * scale).toInt() + 45)
+        val red = colourNear(a, 0)
+        val blue = colourNear(b, 0)
+        assertTrue("start: ${Integer.toHexString(red)}", Color.red(red) > Color.blue(red) + 60)
+        assertTrue("end: ${Integer.toHexString(blue)}", Color.blue(blue) > Color.red(blue) + 60)
     }
 }

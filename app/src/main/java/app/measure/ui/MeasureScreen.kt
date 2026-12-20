@@ -74,13 +74,18 @@ import app.measure.geometry.measure.PlaceResult
 import app.measure.geometry.measure.Preview
 import app.measure.geometry.measure.Warning
 import app.measure.settings.UnitPrefs
+import app.measure.geometry.allInView
+import app.measure.share.Panorama
 import app.measure.share.PhotoLabels
+import app.measure.share.Shot
 import app.measure.ui.theme.Accent
 import app.measure.ui.theme.OnAccent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
@@ -174,16 +179,27 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
      * The camera picture with the sizes written on it. Null when no side is in view, unless
      * [anyView]; the points are taken from the very frame in the picture.
      */
-    suspend fun snapshot(anyView: Boolean = false): Bitmap? = withTimeoutOrNull(1500) {
+    suspend fun snapshot(anyView: Boolean = false): Bitmap? = withTimeoutOrNull(4000) {
         val wanted = session.points.size
         while (true) {
-            val (picture, data) = suspendCancellableCoroutine<Pair<Bitmap?, FrameData?>> { done ->
-                glView.capture { p, d -> if (done.isActive) done.resume(p to d) }
+            val (picture, data, shots) = suspendCancellableCoroutine<Triple<Bitmap?, FrameData?, List<Shot>>> { done ->
+                glView.capture { p, d, all -> if (done.isActive) done.resume(Triple(p, d, all)) }
             }
             val corners = data?.anchorPoints.orEmpty()
             // The frame may be from just before the last point reached the camera thread.
             if (picture == null || data == null || corners.size != wanted) { delay(40); continue }
-            val sides = session.links.map { (a, b) -> corners[a] to corners[b] }
+            val links = session.links
+            // One view rarely holds a long side: then join what the camera saw on the way.
+            if (mode != Mode.ROOM && links.isNotEmpty() && !allInView(corners, data.view, data.projection, data.width, data.height)) {
+                val whole = withContext(Dispatchers.Default) {
+                    runCatching { Panorama.make(corners, links, shots) { "${formatLength(it, lengthUnit)} $lengthLabel" } }.getOrNull()
+                }
+                if (whole != null) {
+                    if (anyView) session.updatePoints(corners)
+                    return@withTimeoutOrNull whole
+                }
+            }
+            val sides = links.map { (a, b) -> corners[a] to corners[b] }
             val shown = PhotoLabels.draw(picture, data, sides) { "${formatLength(it, lengthUnit)} $lengthLabel" }
             if (anyView) session.updatePoints(corners)
             return@withTimeoutOrNull if (shown > 0 || anyView) picture else null
@@ -220,7 +236,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-        frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+        frozen?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().background(Color(0xFF18242C)), contentScale = ContentScale.Fit) }
         if (frozen == null) MeasureOverlay(frame, points, session.links, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
 
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {

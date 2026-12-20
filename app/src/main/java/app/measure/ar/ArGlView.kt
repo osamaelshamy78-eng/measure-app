@@ -8,8 +8,10 @@ import android.opengl.GLSurfaceView
 import android.view.Surface
 import android.view.WindowManager
 import app.measure.geometry.PatchDepth
+import app.measure.geometry.ShotView
 import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
+import app.measure.share.Shot
 import com.google.ar.core.Anchor
 import com.google.ar.core.Frame
 import com.google.ar.core.Pose
@@ -41,7 +43,12 @@ class ArGlView(
     private val finder = SpotFinder()
     private var lastFrame: Frame? = null
 
-    @Volatile private var capture: ((Bitmap?, FrameData?) -> Unit)? = null
+    @Volatile private var capture: ((Bitmap?, FrameData?, List<Shot>) -> Unit)? = null
+
+    /** Pictures taken on the way between the points, without any lines. Only touched on the GL thread. */
+    private val shots = ArrayList<Shot>()
+    private var smallTarget = 0
+    private var smallTexture = 0
 
     /** Set from the UI: which points are joined by a side. */
     @Volatile var links: List<Pair<Int, Int>> = emptyList()
@@ -62,6 +69,7 @@ class ArGlView(
                 GLES20.glClearColor(0f, 0f, 0f, 1f)
                 background.create()
                 markers.create()
+                smallTarget = 0
                 textureSession = null
             }
 
@@ -70,6 +78,7 @@ class ArGlView(
                 width = w
                 height = h
                 geometryChanged = true
+                smallTarget = 0
             }
 
             override fun onDrawFrame(gl: GL10?) {
@@ -105,14 +114,16 @@ class ArGlView(
                         refine(session, placed)
                     }
                 }
+                if (anchors.isEmpty()) { if (shots.isNotEmpty()) shots.clear() }
                 val placed = anchors.map { ArFrameMapper.position(it.anchor.pose) }
                 val data = ArFrameMapper.map(session, frame, width, height, placed, anchors.any { it.eye != null })
+                if (data.input.tracking && placed.isNotEmpty()) record(frame, data)
                 // Without tracking the camera pose is frozen while the image keeps moving, so the
                 // points would travel with the phone. Hide them until tracking is back.
                 if (data.input.tracking) markers.draw(placed, links, data.view, data.projection, width, height)
                 capture?.let { done ->
                     capture = null
-                    if (data.input.tracking) done(readScreen(), data) else done(null, null)
+                    if (data.input.tracking) done(readScreen(width, height), data, shots.toList()) else done(null, null, emptyList())
                 }
                 onFrame(data)
             }
@@ -162,11 +173,53 @@ class ArGlView(
     }
 
     /** Takes the next frame as a picture: the camera image with the points and sides on it. */
-    fun capture(done: (Bitmap?, FrameData?) -> Unit) {
+    fun capture(done: (Bitmap?, FrameData?, List<Shot>) -> Unit) {
         capture = done
     }
 
-    private fun readScreen(): Bitmap? = runCatching {
+    /** Keeps a small clean picture each time the camera has turned or moved enough to show something new. */
+    private fun record(frame: Frame, data: FrameData) {
+        val ray = data.input.centerRay ?: return
+        val last = shots.lastOrNull()?.view?.ray
+        if (last != null && last.dir.dot(ray.dir) > 0.985 && last.origin.distanceTo(ray.origin) < 0.12) return
+        val w = SHOT_WIDTH
+        val h = height * w / width
+        val before = IntArray(1)
+        GLES20.glGetIntegerv(GLES20.GL_FRAMEBUFFER_BINDING, before, 0)
+        val picture = runCatching {
+            smallCanvas(w, h)
+            background.draw(frame)
+            readScreen(w, h)
+        }.getOrNull()
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, before[0])
+        GLES20.glViewport(0, 0, width, height)
+        if (picture == null) return
+        // A long walk keeps every other picture, so the memory used stays the same.
+        if (shots.size >= MAX_SHOTS) for (i in shots.lastIndex - 1 downTo 1 step 2) shots.removeAt(i)
+        shots += Shot(picture, ShotView(data.view, data.projection, width, height, ray))
+    }
+
+    private fun smallCanvas(w: Int, h: Int) {
+        if (smallTarget == 0) {
+            val id = IntArray(1)
+            GLES20.glGenTextures(1, id, 0)
+            smallTexture = id[0]
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, smallTexture)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glGenFramebuffers(1, id, 0)
+            smallTarget = id[0]
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, smallTarget)
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, smallTexture, 0)
+        }
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, smallTarget)
+        check(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE)
+        GLES20.glViewport(0, 0, w, h)
+    }
+
+    private fun readScreen(width: Int, height: Int): Bitmap? = runCatching {
         val pixels = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder())
         GLES20.glPixelStorei(GLES20.GL_PACK_ALIGNMENT, 1)
         GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
@@ -182,4 +235,9 @@ class ArGlView(
     private fun displayRotation(): Int =
         (display ?: (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay)?.rotation
             ?: Surface.ROTATION_0
+
+    private companion object {
+        const val SHOT_WIDTH = 540
+        const val MAX_SHOTS = 18
+    }
 }
