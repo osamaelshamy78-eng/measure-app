@@ -77,7 +77,9 @@ class ArGlView(
                 background.draw(frame)
                 val placed = anchors.map { ArFrameMapper.position(it.pose) }
                 val data = ArFrameMapper.map(session, frame, width, height, placed)
-                markers.draw(placed, closedShape, data.view, data.projection, width, height)
+                // Without tracking the camera pose is frozen while the image keeps moving, so the
+                // points would travel with the phone. Hide them until tracking is back.
+                if (data.input.tracking) markers.draw(placed, closedShape, data.view, data.projection, width, height)
                 onFrame(data)
             }
         })

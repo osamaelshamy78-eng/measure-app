@@ -16,7 +16,12 @@ import app.measure.geometry.straighten
 enum class Mode { LENGTH, ROOM, WALL }
 
 /** A surface hit under the crosshair. */
-data class Hit(val point: Vec3, val plane: Plane)
+data class Hit(
+    val point: Vec3,
+    val plane: Plane,
+    /** False for a lone depth or feature point: its distance is an estimate, not a detected surface. */
+    val onSurface: Boolean = true,
+)
 
 /** What one camera frame tells the session. */
 data class FrameInput(val tracking: Boolean, val hit: Hit?, val centerRay: Ray?, val corners: List<Vec3>)
@@ -69,13 +74,28 @@ class MeasureSession(val mode: Mode) {
     /** Recent aim points while the crosshair rests on one spot (see [steady]). */
     private val recent = ArrayDeque<Vec3>()
 
+    /** Consecutive frames in which the first point had only an estimated hit (see [roughReady]). */
+    private var roughFrames = 0
+
+    /**
+     * Whether a first point without a detected surface can be trusted. A start placed at a wrong
+     * depth looks right at first, then slides across the scene as the user walks, so wait for
+     * ARCore to find a surface, and only then accept an estimate that has settled.
+     */
+    private fun roughReady(): Boolean =
+        roughFrames >= Thresholds.ROUGH_WAIT_FRAMES &&
+            recent.size == Thresholds.STEADY_FRAMES &&
+            recent.all { it.distanceTo(recent.last()) <= Thresholds.ROUGH_SPREAD_M }
+
     /**
      * Averages the last few aim points while the crosshair stays within
      * [Thresholds.STEADY_RADIUS_M], so a twitch as the button is pressed does not move the point.
      * Moving further starts a new average.
      */
     private fun steady(p: Vec3): Vec3 {
-        if (recent.isNotEmpty() && p.distanceTo(recent.last()) > Thresholds.STEADY_RADIUS_M) recent.clear()
+        // Compare with every kept aim, not just the last: otherwise a slow sweep never resets
+        // the average and the target trails behind the crosshair.
+        recent.removeAll { p.distanceTo(it) > Thresholds.STEADY_RADIUS_M }
         recent.addLast(p)
         while (recent.size > Thresholds.STEADY_FRAMES) recent.removeFirst()
         var sum = Vec3.ZERO
@@ -90,6 +110,7 @@ class MeasureSession(val mode: Mode) {
         livePlane = null
         if (!input.tracking) {
             recent.clear()
+            roughFrames = 0
             return Preview(null, null, false, false, false, Hint.TRACKING_POOR)
         }
 
@@ -117,6 +138,12 @@ class MeasureSession(val mode: Mode) {
         val last0 = _points.lastOrNull()
         var p: Vec3? = if (lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
         p = p?.let(::steady)
+        if (lockedPlane == null) {
+            roughFrames = if (input.hit != null && !input.hit.onSurface) roughFrames + 1 else 0
+            if (roughFrames > 0 && !roughReady()) {
+                return Preview(null, null, false, false, false, Hint.MOVE_SLOWLY_TO_FIND_SURFACE)
+            }
+        }
         if (p != null) {
             val first = _points.firstOrNull()
             if (mode == Mode.ROOM && _points.size >= 3 && first != null && p.distanceTo(first) <= Thresholds.CLOSE_SNAP_M) {
@@ -161,6 +188,8 @@ class MeasureSession(val mode: Mode) {
     fun updatePoints(positions: List<Vec3>): Boolean {
         if (positions.size != _points.size || positions.isEmpty()) return false
         for (i in positions.indices) _points[i] = positions[i]
+        // The measuring surface moves with its points, or the next point lands on the old one.
+        plane = plane?.let { Plane(positions.first(), it.normal) }
         return true
     }
 

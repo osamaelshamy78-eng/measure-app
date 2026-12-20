@@ -6,6 +6,10 @@ object Thresholds {
     const val STEADY_RADIUS_M = 0.05
     /** How many recent aim points are averaged when a point is placed (about 1/3 s at 30 fps). */
     const val STEADY_FRAMES = 10
+    /** A first point without a detected surface must wait this many frames (about 2 s at 30 fps)... */
+    const val ROUGH_WAIT_FRAMES = 60
+    /** ...and its recent aim points must agree this closely, or its depth is still a guess. */
+    const val ROUGH_SPREAD_M = 0.02
     /** A wall line within this angle of vertical/horizontal snaps to it. */
     const val AXIS_SNAP_DEG = 5.0
     /** The live point snaps to a detected corner within this distance. */

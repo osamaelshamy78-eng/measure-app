@@ -40,7 +40,7 @@ fun MeasureOverlay(
     val measurer = rememberTextMeasurer()
     Canvas(Modifier.fillMaxSize()) {
         val centre = Offset(size.width / 2, size.height / 2)
-        if (frame != null) {
+        if (frame != null && frame.input.tracking) {
             fun screen(p: Vec3): Offset? {
                 val s = worldToScreen(p, frame.view, frame.projection, size.width.toInt(), size.height.toInt())
                 return if (s.visible) Offset(s.x, s.y) else null

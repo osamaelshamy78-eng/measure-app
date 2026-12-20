@@ -63,7 +63,7 @@ object ArFrameMapper {
                 (t is Point && t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL)
             if (usable) {
                 val p = position(r.hitPose)
-                return Hit(p, Plane(p, axis(r.hitPose, 1)))
+                return Hit(p, Plane(p, axis(r.hitPose, 1)), onSurface = false)
             }
         }
         return null

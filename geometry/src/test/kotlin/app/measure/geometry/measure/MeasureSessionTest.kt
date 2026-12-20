@@ -244,4 +244,44 @@ class MeasureSessionTest {
         assertFalse(s.updatePoints(listOf(Vec3(9.0, 0.0, 0.0))))
         assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-9)
     }
+
+    // Regression (owner's report): the start point slid along as the phone moved, because it
+    // was placed on a guessed depth before ARCore had found the surface.
+    private fun MeasureSession.rough(p: Vec3): Preview =
+        onFrame(FrameInput(true, Hit(p, floor, onSurface = false), Ray(p + Vec3.UP, -Vec3.UP), emptyList()))
+
+    @Test fun startIsNotPlacedOnAGuessedDepth() {
+        val s = MeasureSession(Mode.LENGTH)
+        val p = s.rough(Vec3.ZERO)
+        assertFalse(p.canPlace)
+        assertEquals(Hint.MOVE_SLOWLY_TO_FIND_SURFACE, p.hint)
+        assertEquals(PlaceResult.BLOCKED, s.place())
+        assertTrue(s.at(0.0, 0.0).canPlace)
+    }
+
+    @Test fun settledDepthIsAcceptedWhenNoSurfaceIsEverFound() {
+        val s = MeasureSession(Mode.LENGTH)
+        repeat(59) { assertFalse(s.rough(Vec3.ZERO).canPlace) }
+        assertTrue(s.rough(Vec3.ZERO).canPlace)
+    }
+
+    @Test fun jumpingDepthIsNeverAccepted() {
+        val s = MeasureSession(Mode.LENGTH)
+        repeat(200) { assertFalse(s.rough(Vec3(if (it % 2 == 0) 0.0 else 0.04, 0.0, 0.0)).canPlace) }
+    }
+
+    @Test fun slowSweepDoesNotDragTheTargetBehindTheCrosshair() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        var p: Preview? = null
+        for (i in 1..50) p = s.at(i * 0.04, 0.0)
+        assertTrue(p!!.livePoint!!.distanceTo(Vec3(2.0, 0.0, 0.0)) <= 0.025)
+    }
+
+    @Test fun measuringSurfaceFollowsTheAnchors() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.placeAt(0.0, 0.0)
+        s.updatePoints(listOf(Vec3(0.0, -0.1, 0.0)))
+        assertVec(Vec3(2.0, -0.1, 0.0), s.at(2.0, 0.0).livePoint!!)
+    }
 }

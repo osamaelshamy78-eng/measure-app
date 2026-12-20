@@ -62,7 +62,8 @@ class ArSessionHolder(private val activity: Activity) {
         val config = Config(s).apply {
             planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
             updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
-            focusMode = Config.FocusMode.AUTO
+            // focusMode is left at the session default: ARCore tracks best with it. AUTO refocuses
+            // while the user walks, which shifts the image and the placed points with it.
             depthMode = if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) {
                 Config.DepthMode.AUTOMATIC
             } else {
