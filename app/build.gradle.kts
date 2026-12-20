@@ -16,7 +16,7 @@ android {
         // CI passes VERSION_CODE (the build number); every published build must be higher.
         val build = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionCode = build
-        versionName = "0.1.$build"
+        versionName = "0.2.$build"
     }
     // Release builds are signed in CI with the key from GitHub Secrets (never committed).
     // Every published APK must use this same key, or Android refuses to update over it.

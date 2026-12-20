@@ -2,6 +2,8 @@ package app.measure.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,9 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,8 +71,14 @@ import app.measure.geometry.measure.PlaceResult
 import app.measure.geometry.measure.Preview
 import app.measure.geometry.measure.Warning
 import app.measure.settings.UnitPrefs
+import app.measure.share.PhotoLabels
 import app.measure.ui.theme.Accent
+import app.measure.ui.theme.OnAccent
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 @Composable
 fun MeasureScreen(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDone: () -> Unit) {
@@ -143,11 +157,38 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
         preview = next
     }
 
+    val scope = rememberCoroutineScope()
+    var photo by remember { mutableStateOf<Bitmap?>(null) }
+    var finishing by remember { mutableStateOf(false) }
+    var torch by remember { mutableStateOf(false) }
+    var tips by remember { mutableStateOf(!unitPrefs.tipsSeen) }
+
+    /** The camera picture with the sizes written on it; null when no side is in view. */
+    suspend fun snapshot(): Bitmap? {
+        val corners = session.points.toList()
+        val loop = session.isClosed && corners.size > 2
+        val sides = corners.zipWithNext() + if (loop) listOf(corners.last() to corners.first()) else emptyList()
+        return withTimeoutOrNull(1500) {
+            suspendCancellableCoroutine { done ->
+                glView.capture { picture, data ->
+                    val shows = picture != null && data != null &&
+                        PhotoLabels.draw(picture, data, sides) { "${formatLength(it, lengthUnit)} $lengthLabel" } > 0
+                    if (done.isActive) done.resume(if (shows) picture else null)
+                }
+            }
+        }
+    }
+
     fun finish() {
         val r = session.result() ?: return
-        ResultHolder.current =
-            if (r.warning == null && frame?.approximate == true) r.copy(warning = Warning.ESTIMATED) else r
-        onDone()
+        if (finishing) return
+        finishing = true
+        val approximate = frame?.approximate == true
+        scope.launch {
+            ResultHolder.current = if (r.warning == null && approximate) r.copy(warning = Warning.ESTIMATED) else r
+            ResultHolder.photo = photo ?: snapshot()
+            onDone()
+        }
     }
 
     fun refresh() {
@@ -170,8 +211,24 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
         MeasureOverlay(frame, points, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
 
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back), tint = Color.White)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RoundTool(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+                Spacer(Modifier.weight(1f))
+                RoundTool({ tips = true }) { Icon(painterResource(R.drawable.ic_help), stringResource(R.string.settings_tips)) }
+                RoundTool({
+                    if (holder.setTorch(!torch)) torch = !torch
+                    else Toast.makeText(activity, R.string.measure_torch_failed, Toast.LENGTH_SHORT).show()
+                }, on = torch) { Icon(painterResource(R.drawable.ic_torch), stringResource(R.string.measure_torch)) }
+                if (points.size >= 2) {
+                    RoundTool({
+                        scope.launch {
+                            val taken = snapshot()
+                            if (taken != null) photo = taken
+                            val text = if (taken != null) R.string.measure_photo_done else R.string.measure_photo_failed
+                            Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+                        }
+                    }, on = photo != null) { Icon(painterResource(R.drawable.ic_camera), stringResource(R.string.measure_photo)) }
+                }
             }
             val result = session.result()
             val instruction = when {
@@ -229,13 +286,28 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                         else -> Unit
                     }
                 },
-                enabled = preview?.canPlace == true,
+                enabled = preview?.canPlace == true && !finishing,
+                modifier = Modifier.heightIn(min = 56.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
             ) { Text(stringResource(R.string.measure_add_point)) }
-            FilledTonalButton(onClick = ::finish, enabled = session.result() != null && points.isNotEmpty()) {
+            FilledTonalButton(onClick = ::finish, enabled = session.result() != null && points.isNotEmpty() && !finishing) {
                 Text(stringResource(R.string.measure_finish))
             }
         }
     }
+    if (tips) TipsDialog { tips = false; unitPrefs.tipsSeen = true }
+}
+
+@Composable
+private fun RoundTool(onClick: () -> Unit, on: Boolean = false, icon: @Composable () -> Unit) {
+    FilledIconButton(
+        onClick,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (on) Accent else Color.Black.copy(alpha = 0.5f),
+            contentColor = if (on) OnAccent else Color.White,
+        ),
+        content = icon,
+    )
 }
 
 @Composable

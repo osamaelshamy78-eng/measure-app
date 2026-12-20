@@ -49,6 +49,16 @@ class ArSessionHolder(private val activity: Activity) {
         }
     }
 
+    /** Turns the phone's light on or off; false when this phone cannot do it while measuring. */
+    fun setTorch(on: Boolean): Boolean {
+        val s = session ?: return false
+        return runCatching {
+            val config = s.config
+            config.flashMode = if (on) Config.FlashMode.TORCH else Config.FlashMode.OFF
+            s.configure(config)
+        }.isSuccess
+    }
+
     fun pause() {
         session?.pause()
     }

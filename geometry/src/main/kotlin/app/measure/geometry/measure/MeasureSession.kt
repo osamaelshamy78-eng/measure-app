@@ -1,7 +1,11 @@
 package app.measure.geometry.measure
 
 import app.measure.geometry.LowPass
+import app.measure.geometry.P2
 import app.measure.geometry.Plane
+import app.measure.geometry.assumedRectangleOutline
+import app.measure.geometry.outlineOf
+import app.measure.geometry.rectangleOutline
 import app.measure.geometry.Ray
 import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
@@ -53,6 +57,8 @@ data class MeasureResult(
     val areaM2: Double?,
     val assumedRectangle: Boolean,
     val warning: Warning?,
+    /** The shape as drawn on paper; empty for a plain length. */
+    val outline: List<P2> = emptyList(),
 )
 
 /**
@@ -278,16 +284,17 @@ class MeasureSession(val mode: Mode) {
             Mode.LENGTH -> MeasureResult(mode, sides, sides.sum(), null, false, null)
             Mode.WALL -> {
                 if (_points.size < 3) return null
-                MeasureResult(mode, sides, sides.sum(), sides[0] * sides[1], false, null)
+                MeasureResult(mode, sides, sides.sum(), sides[0] * sides[1], false, null, rectangleOutline(sides[0], sides[1]))
             }
             Mode.ROOM -> when {
                 _points.size == 2 -> MeasureResult(mode, sides, sides.sum(), null, false, null)
                 _points.size == 3 && !closed ->
-                    MeasureResult(mode, sides, sides.sum(), rectangleArea(_points[0], _points[1], _points[2]), true, null)
+                    MeasureResult(mode, sides, sides.sum(), rectangleArea(_points[0], _points[1], _points[2]), true, null,
+                        assumedRectangleOutline(outlineOf(_points, plane!!)))
                 else -> {
                     val all = sides + _points.last().distanceTo(_points.first())
                     val warning = if (isSelfIntersecting(_points, plane!!)) Warning.SELF_INTERSECTING else null
-                    MeasureResult(mode, all, all.sum(), polygonArea(_points, plane!!), false, warning)
+                    MeasureResult(mode, all, all.sum(), polygonArea(_points, plane!!), false, warning, outlineOf(_points, plane!!))
                 }
             }
         }

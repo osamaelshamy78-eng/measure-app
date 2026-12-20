@@ -54,7 +54,7 @@ jobs:
           apk="measure-$VERSION_CODE.apk"
           cp app/build/outputs/apk/release/app-release.apk "$apk"
           gh release create "v$VERSION_CODE" "$apk" \
-            --title "0.1.$VERSION_CODE" \
+            --title "0.2.$VERSION_CODE" \
             --notes "$(git log -1 --pretty=%s)" \
             --target "$GITHUB_SHA"
 

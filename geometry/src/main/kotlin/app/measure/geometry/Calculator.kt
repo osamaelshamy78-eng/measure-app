@@ -13,3 +13,12 @@ fun triangleArea(a: Double, b: Double, c: Double): Double? {
     val sq = s * (s - a) * (s - b) * (s - c)
     return if (sq > 0) sqrt(sq) else null
 }
+
+fun circleArea(diameter: Double): Double? = if (diameter > 0) Math.PI * diameter * diameter / 4 else null
+
+/** [a] and [b] are the two parallel sides. */
+fun trapezoidArea(a: Double, b: Double, height: Double): Double? =
+    if (a > 0 && b > 0 && height > 0) (a + b) / 2 * height else null
+
+fun boxVolume(length: Double, width: Double, height: Double): Double? =
+    if (length > 0 && width > 0 && height > 0) length * width * height else null
