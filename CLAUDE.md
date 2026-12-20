@@ -13,6 +13,7 @@ Android ARCore measuring app (Arabic first). Spec: `docs/superpowers/specs/2026-
 - Thresholds are constants in `Thresholds.kt`; tune them there.
 - No paid or cloud Google services. Data stays on the device (Room). INTERNET is used only to check and download updates from GitHub Releases (`update/`).
 - Every user-facing string goes in both `res/values` and `res/values-ar`.
+- Arabic in the app is always formal Modern Standard Arabic (فصحى), never dialect (owner's rule).
 - AR behaviour cannot be tested here (no device): keep logic in `:geometry`, keep `app/.../ar` thin.
 
 ## Releases and updates

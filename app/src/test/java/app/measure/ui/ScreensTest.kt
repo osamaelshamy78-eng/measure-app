@@ -52,12 +52,12 @@ class ScreensTest {
     private val lShape = listOf(P2(0.0, 0.0), P2(5.2, 0.0), P2(5.2, 3.1), P2(2.4, 3.1), P2(2.4, 4.6), P2(0.0, 4.6))
     private val rows = listOf(
         MeasurementEntity(1, "الصالة", "ROOM", "[5.2,3.1,2.8,1.5,2.4,4.6]", 19.6, 19.72, false, 1_797_000_000_000, "0,0;5.2,0;5.2,3.1;2.4,3.1;2.4,4.6;0,4.6", null, 1),
-        MeasurementEntity(2, "حيطة المطبخ", "WALL", "[3.2,2.8]", 6.0, 8.96, false, 1_797_000_100_000, null, null, 1),
+        MeasurementEntity(2, "جدار المطبخ", "WALL", "[3.2,2.8]", 6.0, 8.96, false, 1_797_000_100_000, null, null, 1),
         MeasurementEntity(3, "عرض الدولاب", "LENGTH", "[0.82]", 0.82, null, false, 1_797_000_200_000),
     )
     private val estimates = listOf(
         EstimateEntity(1, 1, "TILES", "الصالة - الأرضية", 19.72, 61.0, 16, 1120.0, 0),
-        EstimateEntity(2, 1, "PAINT", "حيطة المطبخ", 8.96, 2.0, 1, 180.0, 0),
+        EstimateEntity(2, 1, "PAINT", "جدار المطبخ", 8.96, 2.0, 1, 180.0, 0),
     )
 
     private lateinit var activity: MainActivity
