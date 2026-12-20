@@ -127,15 +127,81 @@ class MeasureSessionTest {
         assertEquals(Warning.SELF_INTERSECTING, s.result()!!.warning)
     }
 
-    @Test fun wallAreaIsWidthTimesHeight() {
+    private val camera = Vec3(1.5, 1.2, 2.5)
+
+    /** Aims from [camera] at [p] with nothing detected there: only the floor is known, as with a plain white wall. */
+    private fun MeasureSession.blind(p: Vec3, from: Vec3 = camera): Preview =
+        onFrame(FrameInput(true, null, Ray(from, (p - from).normalized()), emptyList(), floor, true))
+
+    @Test fun whiteWallIsMeasuredFromTheFloorWidthFirst() {
         val s = MeasureSession(Mode.WALL)
-        fun placeOnWall(p: Vec3): PlaceResult { s.onFrame(frame(p, wall)); return s.place() }
-        placeOnWall(Vec3(0.0, 0.0, 0.0))
-        placeOnWall(Vec3(3.2, 0.0, 0.0))
-        assertEquals(PlaceResult.COMPLETE, placeOnWall(Vec3(3.2, 2.8, 0.0)))
+        s.blind(Vec3(0.0, 0.0, 0.0)); assertEquals(PlaceResult.ADDED, s.place())
+        s.blind(Vec3(3.2, 0.0, 0.0)); assertEquals(PlaceResult.ADDED, s.place())
+        assertTrue(s.hasWidth && !s.hasHeight)
+        // Anywhere along the top of the wall gives its height.
+        s.blind(Vec3(2.0, 2.8, 0.0)); assertEquals(PlaceResult.COMPLETE, s.place())
         val r = s.result()!!
-        assertEquals(8.96, r.areaM2!!, 1e-9)
-        assertFalse(r.assumedRectangle)
+        assertEquals(listOf(3.2, 2.8), r.segmentsM.map { Math.round(it * 1e6) / 1e6 })
+        assertEquals(8.96, r.areaM2!!, 1e-6)
+        assertEquals(listOf(0 to 1, 1 to 2), s.links)
+    }
+
+    // Regression (owner's video): after the first corner the user went straight up, not along.
+    @Test fun whiteWallIsMeasuredFromTheFloorHeightFirst() {
+        val s = MeasureSession(Mode.WALL)
+        s.blind(Vec3.ZERO); s.place()
+        s.blind(Vec3(0.05, 2.8, 0.0)); s.place() // a slightly crooked aim still goes straight up
+        assertTrue(s.hasHeight && !s.hasWidth)
+        assertNull(s.lastPlacedEstimateEye)
+        assertEquals(2.8, s.points.last().y, 0.05)
+        assertNull(s.result())
+        s.blind(Vec3(3.2, 0.0, 0.0)); assertEquals(PlaceResult.COMPLETE, s.place())
+        val r = s.result()!!
+        assertEquals(3.2, r.segmentsM[0], 1e-6) // width always comes first
+        assertEquals(2.8, r.segmentsM[1], 0.05)
+        assertEquals(listOf(0 to 2, 0 to 1), s.links)
+    }
+
+    @Test fun heightFollowsWhenTheFootIsCorrected() {
+        val s = MeasureSession(Mode.WALL)
+        // The floor was first thought to be 10 % too near; the real foot is at the origin.
+        val wrong = camera * 0.1
+        s.onFrame(FrameInput(true, null, Ray(camera, (-camera).normalized()), emptyList(), Plane(wrong, Vec3.UP), false)); s.place()
+        s.blind(Vec3(0.0, 2.8, 0.0)); s.place()
+        s.updatePoints(listOf(Vec3.ZERO, s.points[1]))
+        assertVec(Vec3(0.0, 2.8, 0.0), s.points[1], 1e-6)
+    }
+
+    @Test fun aHeightIsNeverPulledDownToTheFloor() {
+        val s = MeasureSession(Mode.WALL)
+        s.onFrame(FrameInput(true, null, Ray(camera, (-camera).normalized()), emptyList(), floor, false)); s.place()
+        assertEquals(camera, s.lastPlacedEstimateEye)
+        s.blind(Vec3(0.0, 2.0, 0.0)); s.place()
+        assertNull(s.lastPlacedEstimateEye)
+    }
+
+    @Test fun undoingTheHeightAsksForItAgain() {
+        val s = MeasureSession(Mode.WALL)
+        s.blind(Vec3.ZERO); s.place(); s.blind(Vec3(0.0, 2.0, 0.0)); s.place()
+        s.undo()
+        assertFalse(s.hasHeight)
+        assertTrue(s.links.isEmpty())
+    }
+
+    @Test fun lengthGoesStraightUpAPlainWall() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.onFrame(aim(camera, Vec3.ZERO, floor)); s.place()
+        s.blind(Vec3(0.02, 1.9, 0.0)); s.place()
+        assertEquals(1.9, s.result()!!.totalM, 0.03)
+        assertEquals(0.0, s.points.last().x, 1e-9)
+    }
+
+    @Test fun aRoomCornerBeyondTheDetectedFloorStillCounts() {
+        val s = MeasureSession(Mode.ROOM)
+        assertTrue(s.blind(Vec3(0.0, 0.0, -1.0)).canPlace)
+        s.place()
+        assertVec(Vec3(0.0, 0.0, -1.0), s.points.single())
+        assertNull(s.lastPlacedEstimateEye)
     }
 
     @Test fun undoReopensClosedRoom() {
@@ -152,12 +218,13 @@ class MeasureSessionTest {
         assertNull(s.result()!!.areaM2)
     }
 
-    @Test fun wallModeWillNotStartOnTheFloor() {
+    @Test fun wallModeStartsAtTheFootOfTheWall() {
         val s = MeasureSession(Mode.WALL)
-        val p = s.onFrame(frame(Vec3(0.0, 0.0, 0.0), floor))
+        val p = s.onFrame(frame(Vec3(0.0, 0.5, 0.0), wall))
         assertFalse(p.canPlace)
-        assertEquals(Hint.AIM_AT_WALL, p.hint)
+        assertEquals(Hint.AIM_AT_FLOOR, p.hint)
         assertEquals(PlaceResult.BLOCKED, s.place())
+        assertTrue(s.onFrame(frame(Vec3.ZERO, floor)).canPlace)
     }
 
     @Test fun roomModeWillNotStartOnAWall() {
@@ -284,21 +351,20 @@ class MeasureSessionTest {
         assertEquals(0.0, s.onFrame(aim(eye, box, Plane(box, Vec3.UP))).livePoint!!.y, 1e-9)
     }
 
-    @Test fun aSlantedEstimateIsLevelledForARoomAndUprightForAWall() {
+    @Test fun aSlantedEstimateIsLevelledForARoom() {
         val slanted = Plane(Vec3.ZERO, Vec3(0.0, 0.6, 0.8))
         val eye = Vec3(0.0, 1.4, 1.0)
         val room = MeasureSession(Mode.ROOM)
         assertTrue(room.onFrame(aim(eye, Vec3.ZERO, slanted, onSurface = false)).canPlace)
         room.place()
         assertEquals(0.0, room.onFrame(aim(eye, Vec3(1.0, 0.0, 0.0), floor)).livePoint!!.y, 1e-9)
-        assertTrue(MeasureSession(Mode.WALL).onFrame(aim(eye, Vec3.ZERO, slanted, onSurface = false)).canPlace)
     }
 
     @Test fun aShallowAimDoesNotLandMetresAway() {
         val s = MeasureSession(Mode.LENGTH)
         val eye = Vec3(0.0, 1.4, 1.0)
         s.onFrame(aim(eye, Vec3.ZERO, floor)); s.place()
-        assertFalse(s.onFrame(FrameInput(true, null, Ray(eye, Vec3(0.0, -0.1, -1.0).normalized()), emptyList())).canPlace)
+        assertFalse(s.onFrame(FrameInput(true, null, Ray(eye, Vec3(1.0, -0.1, -1.0).normalized()), emptyList())).canPlace)
     }
 
     @Test fun aFlickeringSurfaceDoesNotBlockTheButton() {

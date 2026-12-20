@@ -33,6 +33,7 @@ private val SnapColor = Color(0xFF00E676)
 fun MeasureOverlay(
     frame: FrameData?,
     points: List<Vec3>,
+    links: List<Pair<Int, Int>>,
     closed: Boolean,
     preview: Preview?,
     sideLabel: (Double) -> String,
@@ -63,7 +64,7 @@ fun MeasureOverlay(
 
             fun onScreen(o: Offset) = o.x in 0f..size.width && o.y in 0f..size.height
 
-            val sides = points.zipWithNext() + if (closed && points.size > 2) listOf(points.last() to points.first()) else emptyList()
+            val sides = links.filter { (a, b) -> a < points.size && b < points.size }.map { (a, b) -> points[a] to points[b] }
             // Sides and points are drawn in GL with the camera image (MarkerRenderer); only labels here.
             for ((a, b) in sides) {
                 val seg = segment(a, b) ?: continue

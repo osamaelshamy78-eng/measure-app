@@ -9,6 +9,8 @@ import app.measure.geometry.rectangleOutline
 import app.measure.geometry.Ray
 import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
+import app.measure.geometry.aimAbove
+import app.measure.geometry.heightOnWall
 import app.measure.geometry.isSelfIntersecting
 import app.measure.geometry.isVertical
 import app.measure.geometry.nearestCorner
@@ -29,7 +31,11 @@ data class Hit(
 )
 
 /** What one camera frame tells the session. */
-data class FrameInput(val tracking: Boolean, val hit: Hit?, val centerRay: Ray?, val corners: List<Vec3>)
+data class FrameInput(val tracking: Boolean, val hit: Hit?, val centerRay: Ray?, val corners: List<Vec3>,
+    /** The floor, continued in every direction, and whether it was detected or only estimated. */
+    val floor: Plane? = null,
+    val floorSure: Boolean = false,
+)
 
 data class Preview(
     val livePoint: Vec3?,
@@ -40,7 +46,7 @@ data class Preview(
     val hint: Hint?,
 )
 
-enum class Hint { MOVE_SLOWLY_TO_FIND_SURFACE, TRACKING_POOR, AIM_AT_WALL, AIM_AT_FLOOR }
+enum class Hint { MOVE_SLOWLY_TO_FIND_SURFACE, TRACKING_POOR, AIM_AT_FLOOR }
 
 enum class PlaceResult { ADDED, BLOCKED, TOO_CLOSE, CLOSED, COMPLETE }
 
@@ -82,6 +88,32 @@ class MeasureSession(val mode: Mode) {
             mode == Mode.LENGTH -> Plane(_points.last(), normals.last())
             else -> Plane(_points.first(), normals.first())
         }
+
+    /** For a wall: which of its two sizes each point after the first one gives. */
+    private enum class Role { FOOT, WIDTH, HEIGHT }
+    private val roles = mutableListOf<Role>()
+    private var liveRole = Role.FOOT
+    /** The aim that set the height, so the height can follow when the foot is corrected. */
+    private var topRay: Ray? = null
+    private var liveRay: Ray? = null
+
+    val hasWidth: Boolean get() = Role.WIDTH in roles
+    val hasHeight: Boolean get() = Role.HEIGHT in roles
+
+    /** Which points are joined by a side. */
+    val links: List<Pair<Int, Int>>
+        get() = if (mode == Mode.WALL) {
+            val width = roles.indexOf(Role.WIDTH)
+            val height = roles.indexOf(Role.HEIGHT)
+            listOfNotNull(
+                (0 to width).takeIf { width > 0 },
+                ((if (width in 1 until height) width else 0) to height).takeIf { height > 0 },
+            )
+        } else {
+            (1 until _points.size).map { it - 1 to it } +
+                if (closed && _points.size > 2) listOf(_points.lastIndex to 0) else emptyList()
+        }
+
     private val smoother = LowPass()
     private var closed = false
     /** A room whose outline has been closed back on its first corner. */
@@ -124,17 +156,40 @@ class MeasureSession(val mode: Mode) {
         return held
     }
 
-    /** An estimated normal may come out slanted: a room's floor is level and a wall is upright, so use that. */
-    private fun fitToMode(hit: Hit, ray: Ray?): Hit {
-        val slanted = !hit.onSurface && abs(hit.plane.normal.y) in 0.3..0.8
-        return when {
-            !slanted || mode == Mode.LENGTH -> hit
-            mode == Mode.ROOM -> hit.copy(plane = Plane(hit.point, Vec3.UP))
-            else -> {
-                val n = ray?.let { Vec3(-it.dir.x, 0.0, -it.dir.z) } ?: return hit
-                if (n.length() < 1e-6) hit else hit.copy(plane = Plane(hit.point, n))
+    /**
+     * Rooms and walls start on the floor, which is far easier to see than a plain wall. A floor
+     * found anywhere will do: it is continued to the spot under the crosshair.
+     */
+    private fun onFloor(hit: Hit?, input: FrameInput): Hit? {
+        val floor = input.floor
+        val ray = input.centerRay
+        if (floor != null && ray != null) {
+            rayPlane(ray, floor)?.takeIf { it.distanceTo(ray.origin) <= Thresholds.MAX_RANGE_M }
+                ?.let { return Hit(it, floor, input.floorSure) }
+        }
+        if (hit == null || hit.plane.isVertical()) return null
+        return hit.copy(plane = Plane(hit.point, Vec3.UP))
+    }
+
+    /** The wall's next point: the other foot on the floor, or the top, whichever the aim fits. */
+    private fun wallAim(ray: Ray?): Vec3? {
+        if (ray == null) return null
+        val foot = _points.first()
+        val other = roles.indexOf(Role.WIDTH).takeIf { it > 0 }?.let { _points[it] }
+        if (other != null) {
+            val height = heightOnWall(foot, other, ray)?.takeIf { it > Thresholds.MIN_UPRIGHT_M } ?: return null
+            liveRole = Role.HEIGHT
+            return other + Vec3.UP * height
+        }
+        if (!hasHeight) {
+            val up = aimAbove(foot, ray)
+            if (up != null && up.height > Thresholds.MIN_UPRIGHT_M && up.gap <= up.range * Thresholds.WALL_UPRIGHT_RATIO) {
+                liveRole = Role.HEIGHT
+                return up.point
             }
         }
+        liveRole = Role.WIDTH
+        return rayPlane(ray, Plane(foot, Vec3.UP))?.takeIf { it.distanceTo(ray.origin) <= Thresholds.MAX_RANGE_M }
     }
 
     /** Where a length's next point lands: on the current surface if the aim is about there, else on whatever is aimed at. */
@@ -176,30 +231,36 @@ class MeasureSession(val mode: Mode) {
 
         var snapped = false
         eye = input.centerRay?.origin
-        val hit = hold(input)?.let { fitToMode(it, input.centerRay) }
+        liveRay = input.centerRay
+        val seen = hold(input)
         val lockedPlane = plane
-        if (lockedPlane == null) {
-            // The first point fixes the surface for the whole measurement: a wall must start on
-            // the wall and a room on the floor, or every later point is projected onto the wrong one.
-            val surface = hit?.plane
-            val wrong = when {
-                surface == null -> null
-                mode == Mode.WALL && !surface.isVertical() -> Hint.AIM_AT_WALL
-                mode == Mode.ROOM && surface.isVertical() -> Hint.AIM_AT_FLOOR
-                else -> null
-            }
-            if (wrong != null) return Preview(null, null, false, false, false, wrong)
+        val hit = if (mode == Mode.LENGTH) seen else onFloor(seen, input)
+        if (lockedPlane == null && mode != Mode.LENGTH && hit == null && seen != null) {
+            return Preview(null, null, false, false, false, Hint.AIM_AT_FLOOR)
         }
         // Where the crosshair actually points: on the measuring surface, or, for a length, anywhere.
         val onPlane = lockedPlane?.let { pl -> input.centerRay?.let { rayPlane(it, pl) } }
             // A shallow aim, or a tilted guess of the surface, meets the plane metres away.
             ?.takeIf { p -> eye?.let { it.distanceTo(p) <= Thresholds.MAX_RANGE_M } ?: true }
             ?.takeIf { mode != Mode.LENGTH || hit != null || !estimated.last() || lockedPlane.normal == Vec3.UP }
+        // Straight above or below the last point needs no surface: plain walls stay measurable.
+        val upright = if (mode == Mode.LENGTH && lockedPlane != null && hit?.onSurface != true) {
+            input.centerRay?.let { aimAbove(_points.last(), it) }?.takeIf {
+                abs(it.height) > Thresholds.MIN_UPRIGHT_M && it.gap <= it.range * Thresholds.UPRIGHT_RATIO && it.range <= Thresholds.MAX_RANGE_M
+            }
+        } else null
         val offSurface: Boolean
         val aim: Vec3?
         if (lockedPlane == null) {
+            liveRole = Role.FOOT
             aim = hit?.point
             offSurface = true
+        } else if (mode == Mode.WALL) {
+            aim = wallAim(input.centerRay)
+            offSurface = false
+        } else if (upright != null) {
+            aim = upright.point
+            offSurface = false
         } else if (mode == Mode.LENGTH) {
             val (point, off) = freeAim(onPlane, hit)
             aim = point
@@ -212,14 +273,17 @@ class MeasureSession(val mode: Mode) {
         // A point on a surface that was itself estimated is just as uncertain.
         liveEstimated = if (offSurface) hit?.onSurface == false else if (mode == Mode.LENGTH) estimated.last() else estimated.first()
         val last0 = _points.lastOrNull()
-        var p: Vec3? = if (offSurface || lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
+        // A point hanging above its foot has no surface of its own to be corrected to.
+        if (upright != null || (mode == Mode.WALL && liveRole == Role.HEIGHT)) liveEstimated = false
+        val free = offSurface || upright != null || mode == Mode.WALL
+        var p: Vec3? = if (free || lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
         p = p?.let(::steady)
         if (p != null) {
             val first = _points.firstOrNull()
             if (mode == Mode.ROOM && _points.size >= 3 && first != null && p.distanceTo(first) <= Thresholds.CLOSE_SNAP_M) {
                 p = first
                 closing = true
-            } else {
+            } else if (upright == null && liveRole != Role.HEIGHT) {
                 // Check the straightened point first, then the raw aim point.
                 (nearestCorner(p!!, input.corners) ?: aim?.let { nearestCorner(it, input.corners) })
                     ?.let { p = it; snapped = true; liveEstimated = false }
@@ -231,7 +295,8 @@ class MeasureSession(val mode: Mode) {
         val rawLength = if (p != null && last != null) p.distanceTo(last) else null
         val shown = rawLength?.let { smoother.filter(it) }
         val canPlace = p != null && !complete && (rawLength == null || rawLength >= Thresholds.MIN_SEGMENT_M)
-        val hint = if (p == null) Hint.MOVE_SLOWLY_TO_FIND_SURFACE else null
+        // Between two points of a wall the screen already says where to aim next.
+        val hint = if (p == null && !(mode == Mode.WALL && _points.isNotEmpty())) Hint.MOVE_SLOWLY_TO_FIND_SURFACE else null
         return Preview(p, shown, snapped, closing, canPlace, hint)
     }
 
@@ -246,6 +311,8 @@ class MeasureSession(val mode: Mode) {
         }
         val surface = livePlane ?: return PlaceResult.BLOCKED
         _points += p
+        roles += liveRole
+        if (liveRole == Role.HEIGHT) topRay = liveRay
         normals += surface.normal
         estimated += liveEstimated
         lastPlacedEstimateEye = if (liveEstimated) eye else null
@@ -261,6 +328,15 @@ class MeasureSession(val mode: Mode) {
     fun updatePoints(positions: List<Vec3>): Boolean {
         if (positions.size != _points.size || positions.isEmpty()) return false
         for (i in positions.indices) _points[i] = positions[i]
+        // The height hangs on its foot: work it out again from where the foot is now.
+        val top = roles.indexOf(Role.HEIGHT)
+        val ray = topRay
+        if (top > 0 && ray != null) {
+            val width = roles.indexOf(Role.WIDTH)
+            val foot = if (width in 1 until top) _points[width] else _points[0]
+            val height = if (width in 1 until top) heightOnWall(_points[0], foot, ray) else aimAbove(foot, ray)?.height
+            if (height != null && height > 0) _points[top] = foot + Vec3.UP * height
+        }
         return true
     }
 
@@ -273,13 +349,14 @@ class MeasureSession(val mode: Mode) {
         _points.removeAt(_points.lastIndex)
         normals.removeAt(normals.lastIndex)
         estimated.removeAt(estimated.lastIndex)
+        roles.removeAt(roles.lastIndex)
         recent.clear()
         smoother.reset()
     }
 
     fun result(): MeasureResult? {
         if (_points.size < 2) return null
-        val sides = _points.zipWithNext { a, b -> a.distanceTo(b) }
+        val sides = links.filter { mode == Mode.WALL || it.second > it.first }.map { (a, b) -> _points[a].distanceTo(_points[b]) }
         return when (mode) {
             Mode.LENGTH -> MeasureResult(mode, sides, sides.sum(), null, false, null)
             Mode.WALL -> {

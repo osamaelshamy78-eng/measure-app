@@ -29,12 +29,13 @@ class MarkerRenderer {
         colorUniform = GLES20.glGetUniformLocation(program, "u_Color")
     }
 
-    fun draw(points: List<Vec3>, closed: Boolean, view: FloatArray, proj: FloatArray, width: Int, height: Int) {
+    fun draw(points: List<Vec3>, links: List<Pair<Int, Int>>, view: FloatArray, proj: FloatArray, width: Int, height: Int) {
         if (points.isEmpty()) return
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glUseProgram(program)
 
-        val sides = points.zipWithNext() + if (closed && points.size > 2) listOf(points.last() to points.first()) else emptyList()
+        // The anchors may be a frame behind the links.
+        val sides = links.filter { (a, b) -> a < points.size && b < points.size }.map { (a, b) -> points[a] to points[b] }
         val lines = ArrayList<FloatArray>()
         for ((a, b) in sides) {
             val (p, q) = segmentToScreen(a, b, view, proj, width, height) ?: continue

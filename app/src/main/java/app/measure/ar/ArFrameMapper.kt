@@ -54,7 +54,9 @@ object ArFrameMapper {
 
         val hit = centerHit(frame, width, height, ray)
         val corners = detectCorners(session)
-        return FrameData(FrameInput(true, hit, ray, corners), view, proj, width, height, anchorPoints, approximate)
+        val detected = floor(session, ray.origin)
+        val floor = detected ?: levelUnderAim(ray, cloud(frame))
+        return FrameData(FrameInput(true, hit, ray, corners, floor, detected != null), view, proj, width, height, anchorPoints, approximate)
     }
 
     /**
@@ -114,14 +116,16 @@ object ArFrameMapper {
         val usable = t is DepthPoint ||
             (t is Point && t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL)
         if (!usable || t.trackingState != TrackingState.TRACKING) return null
-        val p = position(r.hitPose)
+        // ARCore reports the nearby feature itself; keep its distance but stay under the crosshair.
+        val p = ray.origin + ray.dir * (position(r.hitPose) - ray.origin).dot(ray.dir)
         if (!plausibleEstimate(ray, p)) return null
         return Hit(p, Plane(p, tidyNormal(axis(r.hitPose, 1))), onSurface = false)
     }
 
     /** Where a point placed on an estimate really lies, once a detected surface covers that spot. */
-    fun surfaceOnSight(session: Session, eye: Vec3, estimate: Vec3): Vec3? =
-        session.getAllTrackables(ArPlane::class.java)
+    fun surfaceOnSight(session: Session, eye: Vec3, estimate: Vec3, onFloor: Boolean): Vec3? =
+        if (onFloor) floor(session, eye)?.let { refineAlongSight(eye, estimate, it) }
+        else session.getAllTrackables(ArPlane::class.java)
             .filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null }
             .mapNotNull { pl ->
                 refineAlongSight(eye, estimate, toPlane(pl))?.takeIf {
@@ -129,6 +133,21 @@ object ArFrameMapper {
                 }
             }
             .minByOrNull { it.distanceTo(estimate) }
+
+    /**
+     * The floor: the lowest of the large level surfaces below the camera. Size matters because
+     * shiny tiles also show small false surfaces below the real floor.
+     */
+    private fun floor(session: Session, eye: Vec3): Plane? {
+        val levels = session.getAllTrackables(ArPlane::class.java).filter {
+            it.trackingState == TrackingState.TRACKING && it.subsumedBy == null &&
+                it.type == ArPlane.Type.HORIZONTAL_UPWARD_FACING &&
+                eye.y - it.centerPose.ty() in Thresholds.MIN_CAMERA_HEIGHT_M..Thresholds.MAX_CAMERA_HEIGHT_M
+        }
+        val largest = levels.maxOfOrNull { it.extentX * it.extentZ } ?: return null
+        return levels.filter { it.extentX * it.extentZ >= largest * 0.4f }
+            .minByOrNull { it.centerPose.ty() }?.let { Plane(position(it.centerPose), Vec3.UP) }
+    }
 
     private fun detectCorners(session: Session): List<Vec3> {
         val planes = session.getAllTrackables(ArPlane::class.java)

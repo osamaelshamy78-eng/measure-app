@@ -38,8 +38,11 @@ class ArGlView(
 
     @Volatile private var capture: ((Bitmap?, FrameData?) -> Unit)? = null
 
-    /** Set from the UI: a room outline closed back on its first corner. */
-    @Volatile var closedShape = false
+    /** Set from the UI: which points are joined by a side. */
+    @Volatile var links: List<Pair<Int, Int>> = emptyList()
+
+    /** True when every point lies on the floor, as in a room or at the foot of a wall. */
+    @Volatile var onFloor = false
     @Volatile private var width = 0
     @Volatile private var height = 0
     private var geometryChanged = true
@@ -91,7 +94,7 @@ class ArGlView(
                 val data = ArFrameMapper.map(session, frame, width, height, placed, anchors.any { it.eye != null })
                 // Without tracking the camera pose is frozen while the image keeps moving, so the
                 // points would travel with the phone. Hide them until tracking is back.
-                if (data.input.tracking) markers.draw(placed, closedShape, data.view, data.projection, width, height)
+                if (data.input.tracking) markers.draw(placed, links, data.view, data.projection, width, height)
                 capture?.let { done ->
                     capture = null
                     if (data.input.tracking) done(readScreen(), data) else done(null, null)
@@ -115,7 +118,7 @@ class ArGlView(
     private fun refine(session: Session, placed: Placed) {
         val eye = placed.eye ?: return
         val now = ArFrameMapper.position(placed.anchor.pose)
-        val real = ArFrameMapper.surfaceOnSight(session, eye, now) ?: return
+        val real = ArFrameMapper.surfaceOnSight(session, eye, now, onFloor) ?: return
         if (real.distanceTo(now) > Thresholds.REFINE_MIN_M) {
             val better = anchorAt(session, real) ?: return
             placed.anchor.detach()

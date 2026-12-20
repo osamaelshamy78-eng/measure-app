@@ -28,6 +28,12 @@ object Thresholds {
     const val LEVEL_BAND_M = 0.05
     /** ...and they must be at least this share of the points seen around the crosshair. */
     const val LEVEL_MIN_SHARE = 0.35
+    /** Aiming this close (as a share of the distance) to straight above a point measures upright from it. */
+    const val UPRIGHT_RATIO = 0.035
+    /** On a wall, where going up is one of only two choices, the aim may be looser. */
+    const val WALL_UPRIGHT_RATIO = 0.12
+    /** Below this an upright aim is taken for a wobble around the point itself. */
+    const val MIN_UPRIGHT_M = 0.20
     /** Corrections smaller than this are not worth a visible jump. */
     const val REFINE_MIN_M = 0.01
     /** A wall line within this angle of vertical/horizontal snaps to it. */

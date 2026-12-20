@@ -71,14 +71,12 @@
     <string name="measure_tap_first">وجّه على نقطة البداية واضغط \"حط نقطة\"</string>
     <string name="measure_tap_end">دلوقتي وجّه على آخر المسافة واضغط \"حط نقطة\"</string>
     <string name="measure_last_and_total">آخر ضلع %1$s · الإجمالي %2$s</string>
-    <string name="measure_wall_width">علّم الركن اللي تحت، وبعدين الركن التاني اللي تحت</string>
     <string name="measure_wall_height">اطلع بقى لحد أعلى الحيطة</string>
     <string name="measure_close_hint">اقفل الشكل عند أول ركن، أو اضغط خلصت</string>
     <string name="measure_approximate">الرقم ده تقريبي. وجّه على النقط وحرّك الموبايل ببطء لحد ما يتأكد</string>
     <string name="continue_corners">كمّل باقي الأركان لدقة أعلى</string>
     <string name="rectangle_area_now">المساحة كمستطيل: %1$s</string>
     <string name="hint_find_surface">حرّك الموبايل ببطء عشان يلاقي السطح</string>
-    <string name="hint_aim_wall">وجّه على الحيطة نفسها، فوق الأرضية بشوية</string>
     <string name="hint_aim_floor">وجّه على الأرضية، عند رجل الحيطة</string>
     <string name="hint_tracking_poor">الرؤية مش واضحة: حرّك ببطء، زوّد الإضاءة، ووجّه على سطح فيه تفاصيل. النقط هترجع تظهر لوحدها</string>
     <string name="camera_permission_needed">التطبيق محتاج الكاميرا عشان يقيس. اسمح بيها من إعدادات التطبيق.</string>
@@ -212,4 +210,7 @@
     <string name="settings_tips">إزاي أقيس صح</string>
     <string name="add">ضيف</string>
     <string name="pack_count">%1$s %2$s</string>
+    <string name="wall_step_start">وجّه على الأرض عند أول الحيطة وحط النقطة</string>
+    <string name="wall_step_either">دلوقتي آخر الحيطة من تحت على الأرض. أو اطلع فوق النقطة دي على طول لحد السقف</string>
+    <string name="wall_step_width">دلوقتي آخر الحيطة من تحت على الأرض</string>
 </resources>

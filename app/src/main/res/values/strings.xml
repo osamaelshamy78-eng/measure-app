@@ -71,14 +71,12 @@
     <string name="measure_tap_first">Aim at the start point and tap \"Add point\"</string>
     <string name="measure_tap_end">Now aim at the end point and tap \"Add point\"</string>
     <string name="measure_last_and_total">Last side %1$s · Total %2$s</string>
-    <string name="measure_wall_width">Mark the bottom corner, then the other bottom corner</string>
     <string name="measure_wall_height">Now go up to the top of the wall</string>
     <string name="measure_close_hint">Close the shape at the first corner, or press Finish</string>
     <string name="measure_approximate">Approximate. Aim at the points and move slowly until it is confirmed</string>
     <string name="continue_corners">Continue the remaining corners for more accuracy</string>
     <string name="rectangle_area_now">Area as a rectangle: %1$s</string>
     <string name="hint_find_surface">Move the phone slowly so it can find the surface</string>
-    <string name="hint_aim_wall">Aim at the wall itself, just above the floor</string>
     <string name="hint_aim_floor">Aim at the floor, where it meets the wall</string>
     <string name="hint_tracking_poor">Can\'t see clearly: move slowly, add light and aim at a textured surface. Your points will reappear</string>
     <string name="camera_permission_needed">The camera is needed to measure. Allow it in the app settings.</string>
@@ -212,4 +210,7 @@
     <string name="settings_tips">How to measure</string>
     <string name="add">Add</string>
     <string name="pack_count">%1$s × %2$s</string>
+    <string name="wall_step_start">Aim at the floor, at one end of the wall, and add the point</string>
+    <string name="wall_step_either">Now the other end of the wall, on the floor. Or go straight up from this point to the ceiling</string>
+    <string name="wall_step_width">Now the other end of the wall, on the floor</string>
 </resources>

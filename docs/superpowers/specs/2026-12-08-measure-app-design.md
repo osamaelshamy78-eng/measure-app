@@ -75,6 +75,7 @@ Three entries: **Length**, **Area**, **Calculator**, plus **Saved**.
   - After **two sides** (three corners) the app shows the area right away, **assuming a rectangle**, and labels it as such.
   - A **"Continue the remaining corners for more accuracy"** button lets the user carry on. When the user closes the shape back near the first corner (it snaps when within about 10 cm) or presses Finish, the area is the true polygon area of the corners projected onto the floor plane (shoelace formula). This stays correct for L-shaped rooms and corners that are not 90°.
 - **Wall:** two lines, width then height, and area = width × height.
+  *Changed 2026-12-20 after the owner's video:* plain walls are not detected reliably, so nothing is measured against the wall itself. Both bottom corners are placed on the floor plane (continued past its detected edge), and the height is where the aim passes the upright line or plane above them. Width and height can be taken in either order.
 
 ### 5.4 Result and saving
 - The result screen shows each side's length, the total perimeter where relevant, and the area.

@@ -137,7 +137,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
         else -> Unit
     }
 
-    val session = remember { MeasureSession(mode) }
+    val session = remember { MeasureSession(mode).also { glView.onFloor = mode != Mode.LENGTH } }
     val frame by frames.collectAsState()
     var preview by remember { mutableStateOf<Preview?>(null) }
     var points by remember { mutableStateOf(session.points.toList()) }
@@ -166,8 +166,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     /** The camera picture with the sizes written on it; null when no side is in view. */
     suspend fun snapshot(): Bitmap? {
         val corners = session.points.toList()
-        val loop = session.isClosed && corners.size > 2
-        val sides = corners.zipWithNext() + if (loop) listOf(corners.last() to corners.first()) else emptyList()
+        val sides = session.links.map { (a, b) -> corners[a] to corners[b] }
         return withTimeoutOrNull(1500) {
             suspendCancellableCoroutine { done ->
                 glView.capture { picture, data ->
@@ -194,7 +193,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     fun refresh() {
         points = session.points.toList()
         closed = session.isClosed
-        glView.closedShape = closed
+        glView.links = session.links
     }
 
     fun undo() {
@@ -208,7 +207,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { glView }, modifier = Modifier.fillMaxSize())
-        MeasureOverlay(frame, points, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
+        MeasureOverlay(frame, points, session.links, closed, preview) { m -> "${formatLength(m, lengthUnit)} $lengthLabel" }
 
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -234,24 +233,25 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             val instruction = when {
                 preview?.hint == Hint.TRACKING_POOR -> stringResource(R.string.hint_tracking_poor)
                 preview?.hint == Hint.MOVE_SLOWLY_TO_FIND_SURFACE -> stringResource(R.string.hint_find_surface)
-                preview?.hint == Hint.AIM_AT_WALL -> stringResource(R.string.hint_aim_wall)
                 preview?.hint == Hint.AIM_AT_FLOOR -> stringResource(R.string.hint_aim_floor)
-                points.isEmpty() && mode == Mode.WALL -> stringResource(R.string.measure_wall_width)
+                points.isEmpty() && mode == Mode.WALL -> stringResource(R.string.wall_step_start)
+                mode == Mode.WALL && session.hasWidth -> stringResource(R.string.measure_wall_height)
+                mode == Mode.WALL && session.hasHeight -> stringResource(R.string.wall_step_width)
+                mode == Mode.WALL -> stringResource(R.string.wall_step_either)
                 points.isEmpty() -> stringResource(R.string.measure_tap_first)
-                points.size == 1 && mode != Mode.WALL -> stringResource(R.string.measure_tap_end)
-                mode == Mode.WALL && points.size == 2 -> stringResource(R.string.measure_wall_height)
+                points.size == 1 -> stringResource(R.string.measure_tap_end)
                 mode == Mode.ROOM && points.size >= 3 && !closed -> stringResource(R.string.measure_close_hint)
                 else -> null
             }
             instruction?.let { Banner(it) }
-            // The measured result, shown once a side exists (never while walking to a point).
-            if (result != null && points.size >= 2) {
-                val text = if (result.segmentsM.size == 1 || mode == Mode.WALL) {
-                    "${formatLength(result.segmentsM.last(), lengthUnit)} $lengthLabel"
-                } else {
-                    stringResource(R.string.measure_last_and_total,
-                        "${formatLength(result.segmentsM.last(), lengthUnit)} $lengthLabel",
-                        "${formatLength(result.totalM, lengthUnit)} $lengthLabel")
+            // The last side and the total, shown once a side exists (never while walking to a point).
+            val sides = session.links.map { (a, b) -> session.points[a].distanceTo(session.points[b]) }
+            if (sides.isNotEmpty()) {
+                val last = "${formatLength(sides.last(), lengthUnit)} $lengthLabel"
+                val text = when {
+                    mode == Mode.WALL -> stringResource(if (session.hasHeight) R.string.result_height else R.string.result_width) + ": " + last
+                    sides.size == 1 -> last
+                    else -> stringResource(R.string.measure_last_and_total, last, "${formatLength(sides.sum(), lengthUnit)} $lengthLabel")
                 }
                 // Marked as approximate until ARCore has found the real surface under each point.
                 BigReading(if (frame?.approximate == true) "≈ $text" else text)
