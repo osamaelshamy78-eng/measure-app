@@ -18,6 +18,7 @@ import app.measure.geometry.Tilt
 import app.measure.geometry.measure.MeasureResult
 import app.measure.geometry.measure.Mode
 import app.measure.share.Labels
+import app.measure.share.ReportPdf
 import app.measure.ui.theme.MeasureTheme
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,4 +90,12 @@ class ScreensTest {
     @Test fun convert() = shoot("convert") { ConvertScreen {} }
 
     @Test fun settings() = shoot("settings") { SettingsScreen(AppGraph(it).unitPrefs) {} }
+
+    @Test fun pdfReport() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val out = File("build/screens").apply { mkdirs() }.resolve("report.pdf")
+        ReportPdf(activity, Labels(activity, AppGraph(activity).unitPrefs))
+            .write("شقة الشارقة", rows, estimates, emptyMap(), "20 ديسمبر 2026", out)
+        assertTrue(out.length() > 0)
+    }
 }

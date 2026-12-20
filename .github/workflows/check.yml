@@ -5,6 +5,9 @@ on:
   push:
     branches: ["dev/**"]
 
+permissions:
+  contents: write
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -18,9 +21,13 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
       - name: Test and build
         run: ./gradlew :geometry:test :app:testDebugUnitTest assembleDebug --continue --console=plain
-      - uses: actions/upload-artifact@v4
+      # Screen pictures (sample data only) go to a throwaway branch, so they can be looked at with git.
+      - name: Publish screen pictures
         if: always()
-        with:
-          name: screens
-          path: app/build/screens
-          if-no-files-found: ignore
+        run: |
+          [ -d app/build/screens ] || exit 0
+          cd app/build/screens
+          git init -q -b dev-screens
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "screens for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" dev-screens
