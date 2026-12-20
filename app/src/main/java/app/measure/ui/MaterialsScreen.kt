@@ -18,6 +18,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -84,7 +85,9 @@ private fun fieldsOf(job: Job): List<Field> = when (job) {
 fun MaterialsScreen(graph: AppGraph, onBack: () -> Unit) {
     val context = LocalContext.current
     val labels = remember { Labels(context, graph.unitPrefs) }
-    val request = remember { MaterialsHolder.current }
+    var request by remember { mutableStateOf(MaterialsHolder.current) }
+    val saved by graph.repository.observeAll().collectAsState(initial = emptyList())
+    var picking by remember { mutableStateOf(false) }
     val projects by graph.projects.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var job by rememberSaveable { mutableStateOf(Job.PAINT) }
@@ -103,9 +106,10 @@ fun MaterialsScreen(graph: AppGraph, onBack: () -> Unit) {
         val l = num("length"); val w = num("width")
         if (l != null && w != null && l > 0 && w > 0) CoverSource(l * w, 2 * (l + w)) else null
     }
-    val source = request?.source ?: typedRoom
+    val chosen = request
+    val source = chosen?.source ?: typedRoom
     val perimeter = source?.perimeterM
-    val flatOnly = request?.isWall == true
+    val flatOnly = chosen?.isWall == true
     val height = num("height", "2.8")
     val other = if (text("other").isBlank()) 0.0 else num("other")
     val values = fieldsOf(job).map { num(it.key, it.start) }
@@ -142,14 +146,24 @@ fun MaterialsScreen(graph: AppGraph, onBack: () -> Unit) {
                 }
             }
 
+            Wide(R.drawable.ic_folder, stringResource(R.string.pick_saved), stringResource(R.string.pick_saved_desc)) { picking = true }
+
             Panel {
-                if (request == null) {
+                if (chosen == null) {
                     Pair2(
                         { NumberField(text("length"), { put("length", it) }, stringResource(R.string.room_length), it) },
                         { NumberField(text("width"), { put("width", it) }, stringResource(R.string.room_width), it) },
                     )
                 } else {
-                    ValueRow(request.place, labels.area(request.source.areaM2), big = true)
+                    Text(chosen.place, style = MaterialTheme.typography.titleMedium)
+                    if (flatOnly) {
+                        ValueRow(stringResource(R.string.surface_walls), labels.area(chosen.source.areaM2))
+                    } else {
+                        ValueRow(stringResource(R.string.surface_floor), labels.area(chosen.source.areaM2))
+                        ValueRow(stringResource(R.string.result_perimeter), labels.length(chosen.source.perimeterM ?: 0.0))
+                        if (chosen.source.extraWallM2 > 0) ValueRow(stringResource(R.string.extra_walls), labels.area(chosen.source.extraWallM2))
+                    }
+                    TextButton(onClick = { request = null; MaterialsHolder.current = null }) { Text(stringResource(R.string.type_sizes)) }
                 }
                 if (!flatOnly && job != Job.SKIRTING) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,13 +226,29 @@ fun MaterialsScreen(graph: AppGraph, onBack: () -> Unit) {
         }
     }
 
+    if (picking) {
+        SavedPicker(
+            saved, projects, labels, chosen?.ids.orEmpty(),
+            onConfirm = { rows ->
+                picking = false
+                val picked = materialsFor(rows) { id -> projects.firstOrNull { it.id == id }?.name }
+                request = picked
+                MaterialsHolder.current = picked
+                if (picked?.isWall == true) {
+                    surface = Surface.WALLS
+                    if (job == Job.SKIRTING) job = Job.PAINT
+                }
+            },
+            onDismiss = { picking = false },
+        )
+    }
     if (choosing && need != null) {
         ProjectDialog(
             // The project this measurement belongs to comes first, so it is the one preselected.
-            projects.sortedByDescending { it.id == request?.projectId }, allowNone = false,
+            projects.sortedByDescending { it.id == chosen?.projectId }, allowNone = false,
             onConfirm = { pick ->
                 choosing = false
-                val place = listOfNotNull(request?.place, surfaceName.takeIf { !flatOnly && job != Job.SKIRTING }).joinToString(" - ")
+                val place = listOfNotNull(chosen?.place, surfaceName.takeIf { !flatOnly && job != Job.SKIRTING }).joinToString(" - ")
                 scope.launch {
                     val project = graph.projects.resolve(pick) ?: return@launch
                     graph.projects.addEstimate(

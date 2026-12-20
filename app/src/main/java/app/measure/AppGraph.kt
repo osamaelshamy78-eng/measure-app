@@ -38,7 +38,7 @@ object ResultHolder {
 
 /** What the materials screen was opened for; null when the user types the sizes there. */
 object MaterialsHolder {
-    data class Request(val source: CoverSource, val place: String, val projectId: Long?, val isWall: Boolean)
+    data class Request(val source: CoverSource, val place: String, val projectId: Long?, val isWall: Boolean, val ids: Set<Long> = emptySet())
 
     var current: Request? = null
 }

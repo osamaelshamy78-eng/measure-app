@@ -242,7 +242,12 @@ class MeasureSession(val mode: Mode) {
         val onPlane = lockedPlane?.let { pl -> input.centerRay?.let { rayPlane(it, pl) } }
             // A shallow aim, or a tilted guess of the surface, meets the plane metres away.
             ?.takeIf { p -> eye?.let { it.distanceTo(p) <= Thresholds.MAX_RANGE_M } ?: true }
-            ?.takeIf { mode != Mode.LENGTH || hit != null || !estimated.last() || lockedPlane.normal == Vec3.UP }
+            // With nothing seen under the crosshair, carry on along the surface of the last point,
+            // unless it is a guess seen at a slant: there a small error becomes a large distance.
+            ?.takeIf { p ->
+                mode != Mode.LENGTH || hit != null || !estimated.last() || lockedPlane.normal == Vec3.UP ||
+                    input.centerRay?.let { abs(it.dir.dot(lockedPlane.normal)) > 0.4 && it.origin.distanceTo(p) <= Thresholds.MAX_ESTIMATE_RANGE_M } == true
+            }
         // Straight above or below the last point needs no surface: plain walls stay measurable.
         val upright = if (mode == Mode.LENGTH && lockedPlane != null && hit?.onSurface != true) {
             input.centerRay?.let { aimAbove(_points.last(), it) }?.takeIf {

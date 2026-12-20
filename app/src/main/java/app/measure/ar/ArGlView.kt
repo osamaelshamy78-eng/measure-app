@@ -73,6 +73,7 @@ class ArGlView(
                 if (width == 0 || height == 0) return
                 if (textureSession !== session) {
                     anchors.clear()
+                    ArFrameMapper.reset()
                     session.setCameraTextureName(background.textureId)
                     textureSession = session
                     geometryChanged = true

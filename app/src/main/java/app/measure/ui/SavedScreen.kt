@@ -185,7 +185,7 @@ fun SavedDetailScreen(graph: AppGraph, id: Long, onBack: () -> Unit, onMaterials
             }
             coverSource(e.type, sides, e.totalM, e.areaM2, e.assumedRectangle)?.let { source ->
                 Wide(R.drawable.ic_paint, stringResource(R.string.materials_title), stringResource(R.string.materials_desc)) {
-                    MaterialsHolder.current = MaterialsHolder.Request(source, e.name, e.projectId, isWall = source.perimeterM == null)
+                    MaterialsHolder.current = MaterialsHolder.Request(source, e.name, e.projectId, isWall = source.perimeterM == null, ids = setOf(e.id))
                     onMaterials()
                 }
             }
@@ -239,7 +239,8 @@ fun ProjectScreen(graph: AppGraph, id: Long, onBack: () -> Unit, onOpen: (Long) 
         onRename = { name -> scope.launch { graph.projects.rename(id, name) } },
         onDelete = { scope.launch { graph.projects.delete(id); onBack() } },
         onDeleteEstimate = { e -> scope.launch { graph.projects.deleteEstimate(e.id) } },
-        onMaterials = { MaterialsHolder.current = null; onMaterials() },
+        // Starts with everything in this project; the user can untick some there.
+        onMaterials = { MaterialsHolder.current = materialsFor(measurements) { project?.name }; onMaterials() },
     )
 }
 

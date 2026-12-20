@@ -31,6 +31,7 @@ import app.measure.geometry.measure.Mode
 import app.measure.share.Labels
 import app.measure.share.ReportPdf
 import app.measure.ui.theme.MeasureTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,7 +102,10 @@ class ScreensTest {
         shoot("home") { HomeScreen(rows, labels::main, nowhere) }
         ResultHolder.current = MeasureResult(Mode.ROOM, listOf(5.2, 3.1, 2.8, 1.5, 2.4, 4.6), 19.6, 19.72, false, null, lShape)
         shoot("result") { ResultScreen(graph, {}, {}, {}) }
-        MaterialsHolder.current = MaterialsHolder.Request(CoverSource(19.72, 19.6), "الصالة", null, false)
+        val project = materialsFor(rows) { "شقة الشارقة" }!!
+        assertEquals(CoverSource(19.72, 19.6, 8.96), project.source)
+        assertEquals("شقة الشارقة", project.place)
+        MaterialsHolder.current = project
         shoot("materials") { MaterialsScreen(graph) {} }
         shoot("project") { ProjectContent(ProjectEntity(1, "شقة الشارقة", 0), rows.take(2), estimates, labels, {}, {}, {}, {}, {}, {}, {}) }
         shoot("saved") { SavedScreen(graph, {}, {}, {}) }

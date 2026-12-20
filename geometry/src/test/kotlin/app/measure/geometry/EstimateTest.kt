@@ -76,4 +76,38 @@ class EstimateTest {
         val eye = Vec3(0.0, 1.4, 0.0)
         assertNull(levelUnderAim(Ray(eye, Vec3(0.0, 0.0, -1.0)), List(50) { Vec3(0.0, 0.0, -2.0) }))
     }
+
+    // Whatever the surface is: a slanted board, a sofa side, a wall with a few marks on it.
+    @Test fun anySlantOfSurfaceIsMeasuredWithoutKnowingWhatItIs() {
+        val r = java.util.Random(11)
+        var measured = 0
+        repeat(300) {
+            val normal = Vec3(r.nextGaussian() * 0.4, r.nextGaussian() * 0.4, 1.0).normalized()
+            val surface = Plane(Vec3(0.0, 1.0, -1.5), normal)
+            val eye = Vec3(0.0, 1.2, 0.2)
+            fun on(x: Double, y: Double) = rayPlane(ray(eye, Vec3(x, y, -1.5)), surface)!!
+            val cloud = List(60) { on(r.nextGaussian() * 0.4, 1.0 + r.nextGaussian() * 0.4) + normal * (r.nextGaussian() * 0.006) } +
+                List(30) { eye + Vec3(r.nextGaussian() * 0.3, r.nextGaussian() * 0.3, -1.0).normalized() * (0.4 + r.nextDouble() * 6) }
+            val a = on(-0.3, 1.0); val b = on(0.3, 1.1)
+            val ends = listOf(a, b).map { p -> planeUnderAim(ray(eye, p), cloud)?.let { rayPlane(ray(eye, p), it) } }
+            if (ends.all { it != null }) {
+                measured++
+                val truth = a.distanceTo(b)
+                val got = ends[0]!!.distanceTo(ends[1]!!)
+                assertEquals(truth, got, truth * 0.15)
+            }
+        }
+        assertTrue("only $measured of 300 could be measured", measured > 240)
+    }
+
+    @Test fun scatteredReadingsAreNotASurfaceAtAnySlant() {
+        val r = java.util.Random(5)
+        val eye = Vec3(0.0, 1.2, 0.0)
+        val believed = (1..200).count {
+            planeUnderAim(Ray(eye, Vec3(0.0, 0.0, -1.0)), List(60) {
+                eye + Vec3(r.nextGaussian() * 0.3, r.nextGaussian() * 0.3, -1.0).normalized() * (0.4 + r.nextDouble() * 4)
+            }) != null
+        }
+        assertEquals(0, believed)
+    }
 }

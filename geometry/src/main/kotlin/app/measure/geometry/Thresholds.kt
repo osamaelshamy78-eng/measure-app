@@ -34,6 +34,9 @@ object Thresholds {
     const val WALL_UPRIGHT_RATIO = 0.12
     /** Below this an upright aim is taken for a wobble around the point itself. */
     const val MIN_UPRIGHT_M = 0.20
+    /** A slanted surface needs this many feature points on it, and this share of those in view. */
+    const val PLANE_MIN_POINTS = 12
+    const val PLANE_MIN_SHARE = 0.45
     /** Corrections smaller than this are not worth a visible jump. */
     const val REFINE_MIN_M = 0.01
     /** A wall line within this angle of vertical/horizontal snaps to it. */

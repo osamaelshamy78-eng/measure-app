@@ -7,6 +7,7 @@ import app.measure.geometry.Vec3
 import app.measure.geometry.WallPlane
 import app.measure.geometry.findCorners
 import app.measure.geometry.levelUnderAim
+import app.measure.geometry.planeUnderAim
 import app.measure.geometry.plausibleEstimate
 import app.measure.geometry.rayPlane
 import app.measure.geometry.refineAlongSight
@@ -52,16 +53,17 @@ object ArFrameMapper {
         val forward = axis(pose, 2).let { Vec3(-it.x, -it.y, -it.z) }
         val ray = Ray(position(pose), forward)
 
+        remember(frame)
         val hit = centerHit(frame, width, height, ray)
         val corners = detectCorners(session)
         val detected = floor(session, ray.origin)
-        val floor = detected ?: levelUnderAim(ray, cloud(frame))
+        val floor = detected ?: levelUnderAim(ray, cloud())
         return FrameData(FrameInput(true, hit, ray, corners, floor, detected != null), view, proj, width, height, anchorPoints, approximate)
     }
 
     /**
      * What the crosshair is on. A detected surface is best, but the user should never have to wait
-     * for one: believable depth, or many feature points agreeing on one level, will do, marked
+     * for one: believable depth, or many feature points agreeing on one flat surface at any slant, will do, marked
      * as an estimate so it can be corrected later (see [surfaceOnSight]).
      */
     private fun centerHit(frame: Frame, width: Int, height: Int, ray: Ray): Hit? {
@@ -84,7 +86,8 @@ object ArFrameMapper {
             return Hit(position(beyond.hitPose), toPlane(beyond.trackable as ArPlane), onSurface = false)
         }
         // Many feature points at one height beat any single reading, unless something stands in front.
-        val level = levelUnderAim(ray, cloud(frame))
+        val points = cloud()
+        val level = levelUnderAim(ray, points) ?: planeUnderAim(ray, points)
         val onLevel = level?.let { rayPlane(ray, it) }?.takeIf { plausibleEstimate(ray, it) }
         if (level != null && onLevel != null) {
             val levelRange = onLevel.distanceTo(ray.origin)
@@ -98,17 +101,33 @@ object ArFrameMapper {
 
     private fun agree(a: Double, b: Double) = abs(a - b) <= 0.15 * b
 
-    private fun cloud(frame: Frame): List<Vec3> = runCatching {
-        frame.acquirePointCloud().use { pc ->
-            val b = pc.points
-            val found = ArrayList<Vec3>()
-            while (b.remaining() >= 4) {
-                val p = Vec3(b.get().toDouble(), b.get().toDouble(), b.get().toDouble())
-                if (b.get() >= 0.2f) found += p // the fourth value is ARCore's confidence
+    /** Feature points of the last few seconds by ARCore's id: many more than one frame shows. */
+    private val remembered = LinkedHashMap<Int, Pair<Vec3, Int>>()
+    private var frameNumber = 0
+
+    /** Call when a new session starts; its coordinates have nothing to do with the old ones. */
+    fun reset() {
+        remembered.clear()
+        frameNumber = 0
+    }
+
+    private fun remember(frame: Frame) {
+        frameNumber++
+        runCatching {
+            frame.acquirePointCloud().use { pc ->
+                val b = pc.points
+                val ids = pc.ids
+                while (b.remaining() >= 4 && ids.hasRemaining()) {
+                    val p = Vec3(b.get().toDouble(), b.get().toDouble(), b.get().toDouble())
+                    val id = ids.get()
+                    if (b.get() >= 0.2f) remembered[id] = p to frameNumber // the fourth value is ARCore's confidence
+                }
             }
-            found
         }
-    }.getOrDefault(emptyList())
+        remembered.values.removeAll { frameNumber - it.second > 120 }
+    }
+
+    private fun cloud(): List<Vec3> = remembered.values.map { it.first }
 
     /** A single depth reading or oriented feature point, if it is believable. */
     private fun estimate(r: HitResult, ray: Ray): Hit? {

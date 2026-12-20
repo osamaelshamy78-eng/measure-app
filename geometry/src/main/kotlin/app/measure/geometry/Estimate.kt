@@ -1,6 +1,8 @@
 package app.measure.geometry
 
+import java.util.Random
 import kotlin.math.abs
+import kotlin.math.cos
 
 /**
  * Cleans up the normal of an estimated surface. Depth normals wobble by many degrees, while real
@@ -57,4 +59,41 @@ fun refineAlongSight(eye: Vec3, estimate: Vec3, surface: Plane): Vec3? {
     if (range < 1e-6) return null
     val p = rayPlane(Ray(eye, sight * (1.0 / range)), surface) ?: return null
     return p.takeIf { it.distanceTo(estimate) <= range * Thresholds.REFINE_MAX_RATIO }
+}
+
+/**
+ * The flat surface under the crosshair at any slant, agreed on by the feature points around it.
+ * It need not be recognised as a wall or a floor, and the spot aimed at may itself be plain, as
+ * long as enough of the same surface is visible around it. Null without a clear agreement.
+ */
+fun planeUnderAim(ray: Ray, cloud: List<Vec3>): Plane? {
+    val wide = cos(Math.toRadians(25.0))
+    val tight = cos(Math.toRadians(13.0))
+    fun angle(p: Vec3) = (p - ray.origin).let { it.dot(ray.dir) / it.length().coerceAtLeast(1e-6) }
+    val near = cloud.filter { (it - ray.origin).length() in 0.15..Thresholds.MAX_ESTIMATE_RANGE_M && angle(it) >= wide }
+    if (near.size < Thresholds.PLANE_MIN_POINTS) return null
+    val random = Random(1) // fixed, so the same view always gives the same answer
+    var best: List<Vec3> = emptyList()
+    var bestNormal = Vec3.UP
+    repeat(80) {
+        val a = near[random.nextInt(near.size)]
+        val b = near[random.nextInt(near.size)]
+        val c = near[random.nextInt(near.size)]
+        val n = (b - a).cross(c - a)
+        // Three points almost in a row, or too close together, say nothing about the slant.
+        if (n.length() < 0.004) return@repeat
+        val normal = n.normalized()
+        if (abs(normal.dot(ray.dir)) < 0.3) return@repeat
+        val fits = near.filter { abs((it - a).dot(normal)) <= maxOf(0.015, 0.015 * it.distanceTo(ray.origin)) }
+        if (fits.size > best.size) { best = fits; bestNormal = normal }
+    }
+    if (best.size < Thresholds.PLANE_MIN_POINTS || best.size < near.size * Thresholds.PLANE_MIN_SHARE) return null
+    if (best.count { angle(it) >= tight } < 4) return null
+    val normal = tidyNormal(bestNormal)
+    if (abs(normal.dot(ray.dir)) < 0.25) return null
+    val offset = best.map { it.dot(normal) }.sorted()[best.size / 2]
+    val plane = Plane(normal * offset, normal)
+    val hit = rayPlane(ray, plane)?.distanceTo(ray.origin) ?: return null
+    val typical = best.map { it.distanceTo(ray.origin) }.sorted()[best.size / 2]
+    return plane.takeIf { hit in typical * 0.65..typical * 1.5 }
 }

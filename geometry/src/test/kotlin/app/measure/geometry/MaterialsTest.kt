@@ -57,6 +57,15 @@ class MaterialsTest {
         assertNull(coverSource("LENGTH", listOf(3.0), 3.0, null, false))
     }
 
+    @Test fun aProjectAddsUpRoomsAndSingleWalls() {
+        val all = combine(listOf(room, CoverSource(20.0, 18.0), CoverSource(9.0, null)))!!
+        assertEquals(CoverSource(32.0, 32.0, 9.0), all)
+        assertEquals(32.0 * 3 + 9 - DOOR_M2, netArea(all, Surface.WALLS, 3.0, 1, 0, 0.0), 1e-9)
+        assertEquals(32.0, netArea(all, Surface.FLOOR, 3.0, 1, 0, 0.0), 1e-9)
+        assertEquals(CoverSource(15.0, null), combine(listOf(CoverSource(9.0, null), CoverSource(6.0, null))))
+        assertNull(combine(emptyList()))
+    }
+
     @Test fun extraShapes() {
         assertEquals(Math.PI, circleArea(2.0)!!, 1e-12)
         assertEquals(10.0, trapezoidArea(4.0, 6.0, 2.0)!!, 1e-12)

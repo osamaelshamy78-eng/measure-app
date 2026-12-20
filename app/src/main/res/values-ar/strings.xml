@@ -3,7 +3,7 @@
 
     <string name="home_title">عايز تقيس إيه؟</string>
     <string name="home_length">قياس طول</string>
-    <string name="home_length_desc">ضلع واحد أو أكتر، من ركن لركن</string>
+    <string name="home_length_desc">من أي نقطة لأي نقطة</string>
     <string name="home_room">مساحة أوضة / أرض</string>
     <string name="home_room_desc">علّم الأركان على الأرضية</string>
     <string name="home_wall">مساحة حيطة</string>
@@ -213,4 +213,11 @@
     <string name="wall_step_start">وجّه على الأرض عند أول الحيطة وحط النقطة</string>
     <string name="wall_step_either">دلوقتي آخر الحيطة من تحت على الأرض. أو اطلع فوق النقطة دي على طول لحد السقف</string>
     <string name="wall_step_width">دلوقتي آخر الحيطة من تحت على الأرض</string>
+    <string name="pick_saved">احسب على قياس محفوظ</string>
+    <string name="pick_saved_desc">مشروع كامل، أو الأوض اللي تختارها</string>
+    <string name="pick_saved_empty">لسه مفيش أوضة أو حيطة محفوظة. قيس واحدة واحفظها الأول.</string>
+    <string name="pick_saved_note">لو حافظ الأوضة وحيطانها كمان، اختار واحد منهم بس، عشان الحيطان ما تتحسبش مرتين.</string>
+    <string name="pick_saved_use">احسب</string>
+    <string name="extra_walls">حيطان متقاسة لوحدها</string>
+    <string name="type_sizes">هكتب المقاسات بإيدي</string>
 </resources>

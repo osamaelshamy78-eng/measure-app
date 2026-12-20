@@ -13,7 +13,21 @@ const val DOOR_M2 = DOOR_WIDTH_M * 2.10
 const val WINDOW_M2 = 1.20 * 1.20
 
 /** What there is to cover: a flat area, and the perimeter when it is a floor plan. */
-data class CoverSource(val areaM2: Double, val perimeterM: Double?)
+data class CoverSource(
+    val areaM2: Double,
+    val perimeterM: Double?,
+    /** Walls measured on their own, added to the rooms' walls. */
+    val extraWallM2: Double = 0.0,
+)
+
+/** Several measurements covered in one go: rooms add up as rooms, single walls as walls. */
+fun combine(sources: List<CoverSource>): CoverSource? {
+    if (sources.isEmpty()) return null
+    val (rooms, walls) = sources.partition { it.perimeterM != null }
+    val wallM2 = walls.sumOf { it.areaM2 }
+    if (rooms.isEmpty()) return CoverSource(wallM2, null)
+    return CoverSource(rooms.sumOf { it.areaM2 }, rooms.sumOf { it.perimeterM!! }, wallM2 + rooms.sumOf { it.extraWallM2 })
+}
 
 /** [amount] is litres, pieces, m² or metres depending on the job; [packs] is what to buy. */
 data class Need(val netSize: Double, val amount: Double, val packs: Int) {
@@ -36,7 +50,7 @@ fun coverSource(type: String, segmentsM: List<Double>, totalM: Double, areaM2: D
 /** The area to cover after taking out doors, windows and anything else. Never negative. */
 fun netArea(source: CoverSource, surface: Surface, heightM: Double, doors: Int, windows: Int, otherM2: Double): Double {
     val perimeter = source.perimeterM
-    val gross = if (perimeter != null && surface == Surface.WALLS) perimeter * heightM else source.areaM2
+    val gross = if (perimeter != null && surface == Surface.WALLS) perimeter * heightM + source.extraWallM2 else source.areaM2
     val openings = if (perimeter == null || surface == Surface.WALLS) doors * DOOR_M2 + windows * WINDOW_M2 else 0.0
     return (gross - openings - otherM2).coerceAtLeast(0.0)
 }

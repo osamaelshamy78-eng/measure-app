@@ -3,7 +3,7 @@
 
     <string name="home_title">What do you want to measure?</string>
     <string name="home_length">Length</string>
-    <string name="home_length_desc">A side or several sides, corner to corner</string>
+    <string name="home_length_desc">From any point to any point</string>
     <string name="home_room">Room / land area</string>
     <string name="home_room_desc">Mark the corners on the floor</string>
     <string name="home_wall">Wall area</string>
@@ -213,4 +213,11 @@
     <string name="wall_step_start">Aim at the floor, at one end of the wall, and add the point</string>
     <string name="wall_step_either">Now the other end of the wall, on the floor. Or go straight up from this point to the ceiling</string>
     <string name="wall_step_width">Now the other end of the wall, on the floor</string>
+    <string name="pick_saved">Use saved measurements</string>
+    <string name="pick_saved_desc">A whole project, or the rooms you choose</string>
+    <string name="pick_saved_empty">No saved room or wall yet. Measure one and save it first.</string>
+    <string name="pick_saved_note">If you saved a room and also its walls, tick only one of them, or the walls count twice.</string>
+    <string name="pick_saved_use">Work it out</string>
+    <string name="extra_walls">Single walls added</string>
+    <string name="type_sizes">Type the sizes instead</string>
 </resources>
