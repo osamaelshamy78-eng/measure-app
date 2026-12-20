@@ -2,10 +2,12 @@ package app.measure.ar
 
 import app.measure.geometry.Plane
 import app.measure.geometry.Ray
+import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
 import app.measure.geometry.WallPlane
 import app.measure.geometry.findCorners
-import app.measure.geometry.guessSurface
+import app.measure.geometry.levelUnderAim
+import app.measure.geometry.plausibleEstimate
 import app.measure.geometry.rayPlane
 import app.measure.geometry.refineAlongSight
 import app.measure.geometry.tidyNormal
@@ -57,7 +59,7 @@ object ArFrameMapper {
 
     /**
      * What the crosshair is on. A detected surface is best, but the user should never have to wait
-     * for one: depth, a feature point, or the nearest surface around the crosshair will do, marked
+     * for one: believable depth, or many feature points agreeing on one level, will do, marked
      * as an estimate so it can be corrected later (see [surfaceOnSight]).
      */
     private fun centerHit(frame: Frame, width: Int, height: Int, ray: Ray): Hit? {
@@ -73,36 +75,48 @@ object ArFrameMapper {
             return front?.let { estimate(it, ray) }
                 ?: Hit(position(surface.hitPose), toPlane(surface.trackable as ArPlane))
         }
+        val guess = results.firstNotNullOfOrNull { estimate(it, ray) }
         // Just past a surface's detected edge, its plane is steadier than a raw depth reading.
-        val guess = results.firstOrNull { it.trackable !is ArPlane && estimate(it, ray) != null }
-        val beyond = planes.firstOrNull { it.distance < 8f }
-        if (beyond != null && (guess == null || abs(beyond.distance - guess.distance) <= 0.15f * guess.distance)) {
+        val beyond = planes.firstOrNull { it.distance < Thresholds.MAX_ESTIMATE_RANGE_M }
+        if (beyond != null && (guess == null || agree(beyond.distance.toDouble(), guess.point.distanceTo(ray.origin)))) {
             return Hit(position(beyond.hitPose), toPlane(beyond.trackable as ArPlane), onSurface = false)
         }
-        if (guess != null) return estimate(guess, ray)
-        // Nothing right under the crosshair (a plain floor): continue the surface found around it.
-        val step = width * 0.08f
-        for (ring in 1..3) for ((dx, dy) in AROUND) {
-            val near = frame.hitTest(cx + dx * step * ring, cy + dy * step * ring)
-                .firstNotNullOfOrNull { estimate(it, ray) } ?: continue
-            val p = rayPlane(ray, near.plane) ?: continue
-            if (p.distanceTo(ray.origin) < 8.0) return Hit(p, near.plane, onSurface = false)
+        // Many feature points at one height beat any single reading, unless something stands in front.
+        val level = levelUnderAim(ray, cloud(frame))
+        val onLevel = level?.let { rayPlane(ray, it) }?.takeIf { plausibleEstimate(ray, it) }
+        if (level != null && onLevel != null) {
+            val levelRange = onLevel.distanceTo(ray.origin)
+            val guessRange = guess?.point?.distanceTo(ray.origin)
+            if (guessRange == null || guessRange > levelRange || agree(levelRange, guessRange)) {
+                return Hit(onLevel, level, onSurface = false)
+            }
         }
-        return null
+        return guess
     }
 
+    private fun agree(a: Double, b: Double) = abs(a - b) <= 0.15 * b
+
+    private fun cloud(frame: Frame): List<Vec3> = runCatching {
+        frame.acquirePointCloud().use { pc ->
+            val b = pc.points
+            val found = ArrayList<Vec3>()
+            while (b.remaining() >= 4) {
+                val p = Vec3(b.get().toDouble(), b.get().toDouble(), b.get().toDouble())
+                if (b.get() >= 0.2f) found += p // the fourth value is ARCore's confidence
+            }
+            found
+        }
+    }.getOrDefault(emptyList())
+
+    /** A single depth reading or oriented feature point, if it is believable. */
     private fun estimate(r: HitResult, ray: Ray): Hit? {
         val t = r.trackable
-        if (t.trackingState != TrackingState.TRACKING) return null
-        val p = position(r.hitPose)
-        val hasNormal = t is DepthPoint ||
+        val usable = t is DepthPoint ||
             (t is Point && t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL)
-        val plane = when {
-            hasNormal -> Plane(p, tidyNormal(axis(r.hitPose, 1)))
-            t is Point -> guessSurface(p, ray)
-            else -> return null
-        }
-        return Hit(p, plane, onSurface = false)
+        if (!usable || t.trackingState != TrackingState.TRACKING) return null
+        val p = position(r.hitPose)
+        if (!plausibleEstimate(ray, p)) return null
+        return Hit(p, Plane(p, tidyNormal(axis(r.hitPose, 1))), onSurface = false)
     }
 
     /** Where a point placed on an estimate really lies, once a detected surface covers that spot. */
@@ -115,8 +129,6 @@ object ArFrameMapper {
                 }
             }
             .minByOrNull { it.distanceTo(estimate) }
-
-    private val AROUND = listOf(0f to 1f, 0f to -1f, 1f to 0f, -1f to 0f)
 
     private fun detectCorners(session: Session): List<Vec3> {
         val planes = session.getAllTrackables(ArPlane::class.java)

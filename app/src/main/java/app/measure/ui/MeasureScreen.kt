@@ -198,6 +198,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                 }
                 // Marked as approximate until ARCore has found the real surface under each point.
                 BigReading(if (frame?.approximate == true) "≈ $text" else text)
+                if (frame?.approximate == true) Banner(stringResource(R.string.measure_approximate))
             }
             if (mode == Mode.ROOM && points.size == 3 && !closed && result?.areaM2 != null) {
                 Banner(

@@ -294,6 +294,13 @@ class MeasureSessionTest {
         assertTrue(MeasureSession(Mode.WALL).onFrame(aim(eye, Vec3.ZERO, slanted, onSurface = false)).canPlace)
     }
 
+    @Test fun aShallowAimDoesNotLandMetresAway() {
+        val s = MeasureSession(Mode.LENGTH)
+        val eye = Vec3(0.0, 1.4, 1.0)
+        s.onFrame(aim(eye, Vec3.ZERO, floor)); s.place()
+        assertFalse(s.onFrame(FrameInput(true, null, Ray(eye, Vec3(0.0, -0.1, -1.0).normalized()), emptyList())).canPlace)
+    }
+
     @Test fun aFlickeringSurfaceDoesNotBlockTheButton() {
         val s = MeasureSession(Mode.LENGTH)
         val seen = aim(Vec3(0.0, 1.4, 1.0), Vec3.ZERO, floor)

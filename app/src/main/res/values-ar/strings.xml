@@ -74,6 +74,7 @@
     <string name="measure_wall_width">علّم الركن اللي تحت، وبعدين الركن التاني اللي تحت</string>
     <string name="measure_wall_height">اطلع بقى لحد أعلى الحيطة</string>
     <string name="measure_close_hint">اقفل الشكل عند أول ركن، أو اضغط خلصت</string>
+    <string name="measure_approximate">الرقم ده تقريبي. وجّه على النقط وحرّك الموبايل ببطء لحد ما يتأكد</string>
     <string name="continue_corners">كمّل باقي الأركان لدقة أعلى</string>
     <string name="rectangle_area_now">المساحة كمستطيل: %1$s</string>
     <string name="hint_find_surface">حرّك الموبايل ببطء عشان يلاقي السطح</string>

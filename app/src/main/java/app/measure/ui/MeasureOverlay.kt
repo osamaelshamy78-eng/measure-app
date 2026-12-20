@@ -78,7 +78,7 @@ fun MeasureOverlay(
                 screen(live)?.let { target(it, snapped = preview.snappedToCorner || preview.closing) }
             }
         }
-        crosshair(centre, preview?.canPlace == true)
+        crosshair(centre, preview?.canPlace == true, sure = frame?.input?.hit?.onSurface == true)
     }
 }
 
@@ -89,8 +89,9 @@ private fun DrawScope.target(at: Offset, snapped: Boolean) {
     drawCircle(color, 6f, at)
 }
 
-private fun DrawScope.crosshair(c: Offset, active: Boolean) {
-    val color = if (active) Color.White else Color.White.copy(alpha = 0.5f)
+private fun DrawScope.crosshair(c: Offset, active: Boolean, sure: Boolean) {
+    // Green: on a detected surface, so the point will be accurate.
+    val color = if (active && sure) SnapColor else if (active) Color.White else Color.White.copy(alpha = 0.5f)
     drawCircle(color, 28f, c, style = Stroke(4f))
     drawLine(color, Offset(c.x - 14f, c.y), Offset(c.x + 14f, c.y), 3f)
     drawLine(color, Offset(c.x, c.y - 14f), Offset(c.x, c.y + 14f), 3f)

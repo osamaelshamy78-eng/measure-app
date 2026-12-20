@@ -13,12 +13,38 @@ fun tidyNormal(n: Vec3): Vec3 {
     return u
 }
 
-/** The likely surface at [p] when only its position is known: a floor when looking down, else a wall facing the camera. */
-fun guessSurface(p: Vec3, ray: Ray): Plane {
-    val flat = Vec3(-ray.dir.x, 0.0, -ray.dir.z)
-    val lookingDown = ray.dir.y < -0.35
-    return Plane(p, if (lookingDown || flat.length() < 1e-6) Vec3.UP else flat.normalized())
+/** True when the camera looks down steeply enough for the aim to be a floor or table top. */
+fun Ray.looksDown(): Boolean = dir.y < -0.25
+
+/**
+ * The level surface under the crosshair, agreed on by many feature points. One feature point can be
+ * metres off, but a crowd at the same height is a real floor or table. Null without such agreement.
+ */
+fun levelUnderAim(ray: Ray, cloud: List<Vec3>): Plane? {
+    if (!ray.looksDown()) return null
+    val heights = cloud.filter { p ->
+        val below = ray.origin.y - p.y
+        val to = p - ray.origin
+        val range = to.length()
+        below in Thresholds.MIN_CAMERA_HEIGHT_M..Thresholds.MAX_CAMERA_HEIGHT_M &&
+            range <= Thresholds.MAX_ESTIMATE_RANGE_M && to.dot(ray.dir) >= range * 0.94 // within 20 degrees
+    }.map { it.y }.sorted()
+    if (heights.size < Thresholds.LEVEL_MIN_POINTS) return null
+    var bestFrom = 0
+    var bestCount = 0
+    var from = 0
+    for (to in heights.indices) {
+        while (heights[to] - heights[from] > Thresholds.LEVEL_BAND_M) from++
+        if (to - from + 1 > bestCount) { bestCount = to - from + 1; bestFrom = from }
+    }
+    if (bestCount < Thresholds.LEVEL_MIN_POINTS || bestCount < heights.size * Thresholds.LEVEL_MIN_SHARE) return null
+    return Plane(Vec3(ray.origin.x, heights[bestFrom + bestCount / 2], ray.origin.z), Vec3.UP)
 }
+
+/** Whether a single estimated reading is physically believable for a hand-held phone indoors. */
+fun plausibleEstimate(ray: Ray, p: Vec3): Boolean =
+    p.distanceTo(ray.origin) <= Thresholds.MAX_ESTIMATE_RANGE_M &&
+        ray.origin.y - p.y <= Thresholds.MAX_CAMERA_HEIGHT_M
 
 /**
  * Corrects a point that was placed at an estimated depth, once a real [surface] is known: it slides

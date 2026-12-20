@@ -186,6 +186,9 @@ class MeasureSession(val mode: Mode) {
         }
         // Where the crosshair actually points: on the measuring surface, or, for a length, anywhere.
         val onPlane = lockedPlane?.let { pl -> input.centerRay?.let { rayPlane(it, pl) } }
+            // A shallow aim, or a tilted guess of the surface, meets the plane metres away.
+            ?.takeIf { p -> eye?.let { it.distanceTo(p) <= Thresholds.MAX_RANGE_M } ?: true }
+            ?.takeIf { mode != Mode.LENGTH || hit != null || !estimated.last() || lockedPlane.normal == Vec3.UP }
         val offSurface: Boolean
         val aim: Vec3?
         if (lockedPlane == null) {
@@ -196,7 +199,7 @@ class MeasureSession(val mode: Mode) {
             aim = point
             offSurface = off
         } else {
-            aim = onPlane ?: hit?.point
+            aim = onPlane
             offSurface = false
         }
         livePlane = if (offSurface) hit?.plane else lockedPlane

@@ -15,7 +15,19 @@ object Thresholds {
     /** The same, as a share of the distance to the aim (depth gets noisier with distance). */
     const val SAME_SURFACE_RATIO = 0.06
     /** An estimated point is corrected along its line of sight by at most this share of its distance. */
-    const val REFINE_MAX_RATIO = 0.35
+    const val REFINE_MAX_RATIO = 0.5
+    /** Nothing is measured further from the camera than this: errors grow too fast with distance. */
+    const val MAX_RANGE_M = 8.0
+    /** A single estimated reading is trusted only up to here. */
+    const val MAX_ESTIMATE_RANGE_M = 5.0
+    /** A hand-held phone is between these heights above the floor or table it looks down on. */
+    const val MIN_CAMERA_HEIGHT_M = 0.20
+    const val MAX_CAMERA_HEIGHT_M = 2.20
+    /** A level surface needs this many feature points, within a band this thick, to be believed. */
+    const val LEVEL_MIN_POINTS = 8
+    const val LEVEL_BAND_M = 0.05
+    /** ...and they must be at least this share of the points seen around the crosshair. */
+    const val LEVEL_MIN_SHARE = 0.35
     /** Corrections smaller than this are not worth a visible jump. */
     const val REFINE_MIN_M = 0.01
     /** A wall line within this angle of vertical/horizontal snaps to it. */
