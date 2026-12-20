@@ -142,6 +142,8 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     }
 
     val session = remember { MeasureSession(mode).also { glView.onFloor = mode != Mode.LENGTH } }
+    /** The picture that stays on screen once both ends are placed, so nothing can move any more. */
+    var frozen by remember { mutableStateOf<Bitmap?>(null) }
     val frame by frames.collectAsState()
     var preview by remember { mutableStateOf<Preview?>(null) }
     var points by remember { mutableStateOf(session.points.toList()) }
@@ -167,9 +169,6 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
     var finishing by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var tips by remember { mutableStateOf(!unitPrefs.tipsSeen) }
-
-    /** The picture that stays on screen once both ends are placed, so nothing can move any more. */
-    var frozen by remember { mutableStateOf<Bitmap?>(null) }
 
     /**
      * The camera picture with the sizes written on it. Null when no side is in view, unless
