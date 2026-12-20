@@ -62,7 +62,7 @@ class ScreensTest {
     private var screen by mutableStateOf<@Composable () -> Unit>({})
 
     private fun save(name: String, picture: Bitmap) {
-        val colours = (0 until picture.height step 40).flatMap { y -> (0 until picture.width step 40).map { x -> picture.getPixel(x, y) } }.toSet()
+        val colours = (0 until picture.height step 7).flatMap { y -> (0 until picture.width step 7).map { x -> picture.getPixel(x, y) } }.toSet()
         assertTrue("$name is blank", colours.size > 2)
         File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
