@@ -12,6 +12,7 @@ import app.measure.geometry.polygonArea
 import app.measure.geometry.rayPlane
 import app.measure.geometry.rectangleArea
 import app.measure.geometry.straighten
+import kotlin.math.abs
 
 enum class Mode { LENGTH, ROOM, WALL }
 
@@ -19,7 +20,7 @@ enum class Mode { LENGTH, ROOM, WALL }
 data class Hit(
     val point: Vec3,
     val plane: Plane,
-    /** False for a lone depth or feature point: its distance is an estimate, not a detected surface. */
+    /** False when the distance is an estimate (depth, a feature point), not a detected surface. */
     val onSurface: Boolean = true,
 )
 
@@ -39,7 +40,11 @@ enum class Hint { MOVE_SLOWLY_TO_FIND_SURFACE, TRACKING_POOR, AIM_AT_WALL, AIM_A
 
 enum class PlaceResult { ADDED, BLOCKED, TOO_CLOSE, CLOSED, COMPLETE }
 
-enum class Warning { SELF_INTERSECTING }
+enum class Warning {
+    SELF_INTERSECTING,
+    /** A point still rested on an estimated depth when the measurement was finished. */
+    ESTIMATED,
+}
 
 data class MeasureResult(
     val mode: Mode,
@@ -58,7 +63,19 @@ class MeasureSession(val mode: Mode) {
     private val _points = mutableListOf<Vec3>()
     val points: List<Vec3> get() = _points
 
-    private var plane: Plane? = null
+    /** The surface direction under each placed point. */
+    private val normals = mutableListOf<Vec3>()
+
+    /**
+     * The surface the next point is expected on. A room or wall is one flat surface, set by its
+     * first point; a length may go from any surface to any other, so it follows the last point.
+     */
+    private val plane: Plane?
+        get() = when {
+            _points.isEmpty() -> null
+            mode == Mode.LENGTH -> Plane(_points.last(), normals.last())
+            else -> Plane(_points.first(), normals.first())
+        }
     private val smoother = LowPass()
     private var closed = false
     /** A room whose outline has been closed back on its first corner. */
@@ -74,18 +91,53 @@ class MeasureSession(val mode: Mode) {
     /** Recent aim points while the crosshair rests on one spot (see [steady]). */
     private val recent = ArrayDeque<Vec3>()
 
-    /** Consecutive frames in which the first point had only an estimated hit (see [roughReady]). */
-    private var roughFrames = 0
+    /** Where the camera was, if the last placed point rests on an estimated depth; else null. */
+    var lastPlacedEstimateEye: Vec3? = null
+        private set
+    private val estimated = mutableListOf<Boolean>()
+    private var liveEstimated = false
+    private var eye: Vec3? = null
 
-    /**
-     * Whether a first point without a detected surface can be trusted. A start placed at a wrong
-     * depth looks right at first, then slides across the scene as the user walks, so wait for
-     * ARCore to find a surface, and only then accept an estimate that has settled.
-     */
-    private fun roughReady(): Boolean =
-        roughFrames >= Thresholds.ROUGH_WAIT_FRAMES &&
-            recent.size == Thresholds.STEADY_FRAMES &&
-            recent.all { it.distanceTo(recent.last()) <= Thresholds.ROUGH_SPREAD_M }
+    /** The last good aim, kept briefly while the surface under the crosshair flickers out. */
+    private var held: Hit? = null
+    private var heldDir: Vec3? = null
+    private var heldFrames = 0
+
+    private fun hold(input: FrameInput): Hit? {
+        val dir = input.centerRay?.dir
+        if (input.hit != null) {
+            held = input.hit
+            heldDir = dir
+            heldFrames = 0
+            return input.hit
+        }
+        heldFrames++
+        val from = heldDir
+        val still = dir != null && from != null && dir.dot(from) > 0.9994 // within 2 degrees
+        if (heldFrames > Thresholds.HOLD_FRAMES || !still) held = null
+        return held
+    }
+
+    /** An estimated normal may come out slanted: a room's floor is level and a wall is upright, so use that. */
+    private fun fitToMode(hit: Hit, ray: Ray?): Hit {
+        val slanted = !hit.onSurface && abs(hit.plane.normal.y) in 0.3..0.8
+        return when {
+            !slanted || mode == Mode.LENGTH -> hit
+            mode == Mode.ROOM -> hit.copy(plane = Plane(hit.point, Vec3.UP))
+            else -> {
+                val n = ray?.let { Vec3(-it.dir.x, 0.0, -it.dir.z) } ?: return hit
+                if (n.length() < 1e-6) hit else hit.copy(plane = Plane(hit.point, n))
+            }
+        }
+    }
+
+    /** Where a length's next point lands: on the current surface if the aim is about there, else on whatever is aimed at. */
+    private fun freeAim(onPlane: Vec3?, hit: Hit?): Pair<Vec3?, Boolean> {
+        if (hit == null || onPlane == null) return (onPlane ?: hit?.point) to (onPlane == null)
+        val range = eye?.distanceTo(hit.point) ?: 0.0
+        val same = hit.point.distanceTo(onPlane) <= maxOf(Thresholds.SAME_SURFACE_M, range * Thresholds.SAME_SURFACE_RATIO)
+        return if (same) onPlane to false else hit.point to true
+    }
 
     /**
      * Averages the last few aim points while the crosshair stays within
@@ -95,7 +147,9 @@ class MeasureSession(val mode: Mode) {
     private fun steady(p: Vec3): Vec3 {
         // Compare with every kept aim, not just the last: otherwise a slow sweep never resets
         // the average and the target trails behind the crosshair.
-        recent.removeAll { p.distanceTo(it) > Thresholds.STEADY_RADIUS_M }
+        val range = eye?.distanceTo(p) ?: 0.0
+        val radius = maxOf(Thresholds.STEADY_RADIUS_M, range * Thresholds.STEADY_RADIUS_RATIO)
+        recent.removeAll { p.distanceTo(it) > radius }
         recent.addLast(p)
         while (recent.size > Thresholds.STEADY_FRAMES) recent.removeFirst()
         var sum = Vec3.ZERO
@@ -110,16 +164,18 @@ class MeasureSession(val mode: Mode) {
         livePlane = null
         if (!input.tracking) {
             recent.clear()
-            roughFrames = 0
+            held = null
             return Preview(null, null, false, false, false, Hint.TRACKING_POOR)
         }
 
         var snapped = false
+        eye = input.centerRay?.origin
+        val hit = hold(input)?.let { fitToMode(it, input.centerRay) }
         val lockedPlane = plane
         if (lockedPlane == null) {
             // The first point fixes the surface for the whole measurement: a wall must start on
             // the wall and a room on the floor, or every later point is projected onto the wrong one.
-            val surface = input.hit?.plane
+            val surface = hit?.plane
             val wrong = when {
                 surface == null -> null
                 mode == Mode.WALL && !surface.isVertical() -> Hint.AIM_AT_WALL
@@ -128,22 +184,27 @@ class MeasureSession(val mode: Mode) {
             }
             if (wrong != null) return Preview(null, null, false, false, false, wrong)
         }
-        // Where the crosshair actually points, kept on the measuring surface.
-        val aim: Vec3? = if (lockedPlane == null) {
-            livePlane = input.hit?.plane
-            input.hit?.point
-        } else {
-            input.centerRay?.let { rayPlane(it, lockedPlane) } ?: input.hit?.point
-        }
-        val last0 = _points.lastOrNull()
-        var p: Vec3? = if (lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
-        p = p?.let(::steady)
+        // Where the crosshair actually points: on the measuring surface, or, for a length, anywhere.
+        val onPlane = lockedPlane?.let { pl -> input.centerRay?.let { rayPlane(it, pl) } }
+        val offSurface: Boolean
+        val aim: Vec3?
         if (lockedPlane == null) {
-            roughFrames = if (input.hit != null && !input.hit.onSurface) roughFrames + 1 else 0
-            if (roughFrames > 0 && !roughReady()) {
-                return Preview(null, null, false, false, false, Hint.MOVE_SLOWLY_TO_FIND_SURFACE)
-            }
+            aim = hit?.point
+            offSurface = true
+        } else if (mode == Mode.LENGTH) {
+            val (point, off) = freeAim(onPlane, hit)
+            aim = point
+            offSurface = off
+        } else {
+            aim = onPlane ?: hit?.point
+            offSurface = false
         }
+        livePlane = if (offSurface) hit?.plane else lockedPlane
+        // A point on a surface that was itself estimated is just as uncertain.
+        liveEstimated = if (offSurface) hit?.onSurface == false else if (mode == Mode.LENGTH) estimated.last() else estimated.first()
+        val last0 = _points.lastOrNull()
+        var p: Vec3? = if (offSurface || lockedPlane == null || last0 == null) aim else aim?.let { straighten(last0, it, lockedPlane) }
+        p = p?.let(::steady)
         if (p != null) {
             val first = _points.firstOrNull()
             if (mode == Mode.ROOM && _points.size >= 3 && first != null && p.distanceTo(first) <= Thresholds.CLOSE_SNAP_M) {
@@ -152,7 +213,7 @@ class MeasureSession(val mode: Mode) {
             } else {
                 // Check the straightened point first, then the raw aim point.
                 (nearestCorner(p!!, input.corners) ?: aim?.let { nearestCorner(it, input.corners) })
-                    ?.let { p = it; snapped = true }
+                    ?.let { p = it; snapped = true; liveEstimated = false }
             }
         }
         live = p
@@ -174,8 +235,11 @@ class MeasureSession(val mode: Mode) {
             closed = true
             return PlaceResult.CLOSED
         }
-        if (plane == null) plane = livePlane ?: return PlaceResult.BLOCKED
+        val surface = livePlane ?: return PlaceResult.BLOCKED
         _points += p
+        normals += surface.normal
+        estimated += liveEstimated
+        lastPlacedEstimateEye = if (liveEstimated) eye else null
         recent.clear()
         smoother.reset()
         return if (mode == Mode.WALL && _points.size == 3) PlaceResult.COMPLETE else PlaceResult.ADDED
@@ -188,8 +252,6 @@ class MeasureSession(val mode: Mode) {
     fun updatePoints(positions: List<Vec3>): Boolean {
         if (positions.size != _points.size || positions.isEmpty()) return false
         for (i in positions.indices) _points[i] = positions[i]
-        // The measuring surface moves with its points, or the next point lands on the old one.
-        plane = plane?.let { Plane(positions.first(), it.normal) }
         return true
     }
 
@@ -200,10 +262,10 @@ class MeasureSession(val mode: Mode) {
         }
         if (_points.isEmpty()) return
         _points.removeAt(_points.lastIndex)
+        normals.removeAt(normals.lastIndex)
+        estimated.removeAt(estimated.lastIndex)
         recent.clear()
         smoother.reset()
-        val last = _points.lastOrNull()
-        if (last == null) plane = null
     }
 
     fun result(): MeasureResult? {

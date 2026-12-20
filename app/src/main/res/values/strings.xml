@@ -29,6 +29,7 @@
     <string name="result_area">Area</string>
     <string name="result_assumed_rectangle">The area assumes the shape is a rectangle</string>
     <string name="result_warning_self_intersecting">The corners were marked out of order: the outline crosses itself, so the area is not reliable</string>
+    <string name="result_warning_estimated">This is approximate: the camera had not confirmed the surface yet. For a closer result, measure again and move the phone slowly</string>
     <string name="save">Save</string>
     <string name="dont_save">Don\'t save</string>
     <string name="save_prompt">Save this measurement?</string>

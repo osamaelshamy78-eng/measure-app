@@ -5,10 +5,15 @@ import app.measure.geometry.Ray
 import app.measure.geometry.Vec3
 import app.measure.geometry.WallPlane
 import app.measure.geometry.findCorners
+import app.measure.geometry.guessSurface
+import app.measure.geometry.rayPlane
+import app.measure.geometry.refineAlongSight
+import app.measure.geometry.tidyNormal
 import app.measure.geometry.measure.FrameInput
 import app.measure.geometry.measure.Hit
 import com.google.ar.core.DepthPoint
 import com.google.ar.core.Frame
+import com.google.ar.core.HitResult
 import com.google.ar.core.Point
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
@@ -25,11 +30,13 @@ class FrameData(
     val height: Int,
     /** Current positions of the placed points' anchors, in placing order. */
     val anchorPoints: List<Vec3> = emptyList(),
+    /** True while a placed point still rests on an estimated depth. */
+    val approximate: Boolean = false,
 )
 
 /** Turns an ARCore frame into the plain geometry types the measuring logic uses. */
 object ArFrameMapper {
-    fun map(session: Session, frame: Frame, width: Int, height: Int, anchorPoints: List<Vec3>): FrameData {
+    fun map(session: Session, frame: Frame, width: Int, height: Int, anchorPoints: List<Vec3>, approximate: Boolean): FrameData {
         val camera = frame.camera
         val view = FloatArray(16)
         val proj = FloatArray(16)
@@ -37,37 +44,79 @@ object ArFrameMapper {
         camera.getProjectionMatrix(proj, 0, 0.05f, 100f)
 
         val tracking = camera.trackingState == TrackingState.TRACKING
-        if (!tracking) return FrameData(FrameInput(false, null, null, emptyList()), view, proj, width, height, anchorPoints)
+        if (!tracking) return FrameData(FrameInput(false, null, null, emptyList()), view, proj, width, height, anchorPoints, approximate)
 
         val pose = camera.displayOrientedPose
         val forward = axis(pose, 2).let { Vec3(-it.x, -it.y, -it.z) }
         val ray = Ray(position(pose), forward)
 
-        val hit = centerHit(frame, width, height)
+        val hit = centerHit(frame, width, height, ray)
         val corners = detectCorners(session)
-        return FrameData(FrameInput(true, hit, ray, corners), view, proj, width, height, anchorPoints)
+        return FrameData(FrameInput(true, hit, ray, corners), view, proj, width, height, anchorPoints, approximate)
     }
 
-    private fun centerHit(frame: Frame, width: Int, height: Int): Hit? {
-        val results = frame.hitTest(width / 2f, height / 2f)
-        // Prefer a detected surface; fall back to a depth point.
-        for (r in results) {
-            val t = r.trackable
-            if (t is ArPlane && t.trackingState == TrackingState.TRACKING && t.isPoseInPolygon(r.hitPose)) {
-                return Hit(position(r.hitPose), toPlane(t))
-            }
+    /**
+     * What the crosshair is on. A detected surface is best, but the user should never have to wait
+     * for one: depth, a feature point, or the nearest surface around the crosshair will do, marked
+     * as an estimate so it can be corrected later (see [surfaceOnSight]).
+     */
+    private fun centerHit(frame: Frame, width: Int, height: Int, ray: Ray): Hit? {
+        val cx = width / 2f
+        val cy = height / 2f
+        val results = frame.hitTest(cx, cy)
+        val planes = results.filter { (it.trackable as? ArPlane)?.trackingState == TrackingState.TRACKING }
+        val surface = planes.firstOrNull { (it.trackable as ArPlane).isPoseInPolygon(it.hitPose) }
+        if (surface != null) {
+            // Something standing in front of the surface, e.g. a table over the floor.
+            val front = results.firstOrNull { it.trackable is DepthPoint }
+                ?.takeIf { it.distance < surface.distance * 0.85f && surface.distance - it.distance > 0.10f }
+            return front?.let { estimate(it, ray) }
+                ?: Hit(position(surface.hitPose), toPlane(surface.trackable as ArPlane))
         }
-        for (r in results) {
-            val t = r.trackable
-            val usable = (t is DepthPoint && t.trackingState == TrackingState.TRACKING) ||
-                (t is Point && t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL)
-            if (usable) {
-                val p = position(r.hitPose)
-                return Hit(p, Plane(p, axis(r.hitPose, 1)), onSurface = false)
-            }
+        // Just past a surface's detected edge, its plane is steadier than a raw depth reading.
+        val guess = results.firstOrNull { it.trackable !is ArPlane && estimate(it, ray) != null }
+        val beyond = planes.firstOrNull { it.distance < 8f }
+        if (beyond != null && (guess == null || abs(beyond.distance - guess.distance) <= 0.15f * guess.distance)) {
+            return Hit(position(beyond.hitPose), toPlane(beyond.trackable as ArPlane), onSurface = false)
+        }
+        if (guess != null) return estimate(guess, ray)
+        // Nothing right under the crosshair (a plain floor): continue the surface found around it.
+        val step = width * 0.08f
+        for (ring in 1..3) for ((dx, dy) in AROUND) {
+            val near = frame.hitTest(cx + dx * step * ring, cy + dy * step * ring)
+                .firstNotNullOfOrNull { estimate(it, ray) } ?: continue
+            val p = rayPlane(ray, near.plane) ?: continue
+            if (p.distanceTo(ray.origin) < 8.0) return Hit(p, near.plane, onSurface = false)
         }
         return null
     }
+
+    private fun estimate(r: HitResult, ray: Ray): Hit? {
+        val t = r.trackable
+        if (t.trackingState != TrackingState.TRACKING) return null
+        val p = position(r.hitPose)
+        val hasNormal = t is DepthPoint ||
+            (t is Point && t.orientationMode == Point.OrientationMode.ESTIMATED_SURFACE_NORMAL)
+        val plane = when {
+            hasNormal -> Plane(p, tidyNormal(axis(r.hitPose, 1)))
+            t is Point -> guessSurface(p, ray)
+            else -> return null
+        }
+        return Hit(p, plane, onSurface = false)
+    }
+
+    /** Where a point placed on an estimate really lies, once a detected surface covers that spot. */
+    fun surfaceOnSight(session: Session, eye: Vec3, estimate: Vec3): Vec3? =
+        session.getAllTrackables(ArPlane::class.java)
+            .filter { it.trackingState == TrackingState.TRACKING && it.subsumedBy == null }
+            .mapNotNull { pl ->
+                refineAlongSight(eye, estimate, toPlane(pl))?.takeIf {
+                    pl.isPoseInPolygon(Pose.makeTranslation(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()))
+                }
+            }
+            .minByOrNull { it.distanceTo(estimate) }
+
+    private val AROUND = listOf(0f to 1f, 0f to -1f, 1f to 0f, -1f to 0f)
 
     private fun detectCorners(session: Session): List<Vec3> {
         val planes = session.getAllTrackables(ArPlane::class.java)

@@ -29,6 +29,7 @@
     <string name="result_area">المساحة</string>
     <string name="result_assumed_rectangle">المساحة محسوبة على إن الشكل مستطيل</string>
     <string name="result_warning_self_intersecting">الأركان متحددة بترتيب غلط، الشكل بيقطع نفسه، فالمساحة مش مضمونة</string>
+    <string name="result_warning_estimated">المقاس ده تقريبي، الكاميرا ما لحقتش تتأكد من السطح. لو محتاج دقة أعلى، قيس تاني وحرّك الموبايل ببطء</string>
     <string name="save">حفظ</string>
     <string name="dont_save">مش عايز أحفظ</string>
     <string name="save_prompt">تحب تحفظ القياس ده؟</string>

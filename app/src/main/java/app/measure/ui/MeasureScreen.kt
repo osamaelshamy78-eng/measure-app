@@ -61,6 +61,7 @@ import app.measure.geometry.measure.MeasureSession
 import app.measure.geometry.measure.Mode
 import app.measure.geometry.measure.PlaceResult
 import app.measure.geometry.measure.Preview
+import app.measure.geometry.measure.Warning
 import app.measure.settings.UnitPrefs
 import app.measure.ui.theme.Accent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -144,7 +145,8 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
 
     fun finish() {
         val r = session.result() ?: return
-        ResultHolder.current = r
+        ResultHolder.current =
+            if (r.warning == null && frame?.approximate == true) r.copy(warning = Warning.ESTIMATED) else r
         onDone()
     }
 
@@ -194,7 +196,8 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
                         "${formatLength(result.segmentsM.last(), lengthUnit)} $lengthLabel",
                         "${formatLength(result.totalM, lengthUnit)} $lengthLabel")
                 }
-                BigReading(text)
+                // Marked as approximate until ARCore has found the real surface under each point.
+                BigReading(if (frame?.approximate == true) "≈ $text" else text)
             }
             if (mode == Mode.ROOM && points.size == 3 && !closed && result?.areaM2 != null) {
                 Banner(
@@ -215,7 +218,7 @@ private fun ArMeasure(mode: Mode, unitPrefs: UnitPrefs, onBack: () -> Unit, onDo
             Button(
                 onClick = {
                     val placed = session.place()
-                    if (placed == PlaceResult.ADDED || placed == PlaceResult.COMPLETE) glView.addAnchor(session.points.last())
+                    if (placed == PlaceResult.ADDED || placed == PlaceResult.COMPLETE) glView.addAnchor(session.points.last(), session.lastPlacedEstimateEye)
                     when (placed) {
                         PlaceResult.COMPLETE, PlaceResult.CLOSED -> { refresh(); finish() }
                         PlaceResult.ADDED -> {

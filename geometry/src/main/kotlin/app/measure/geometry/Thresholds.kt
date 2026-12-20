@@ -6,10 +6,18 @@ object Thresholds {
     const val STEADY_RADIUS_M = 0.05
     /** How many recent aim points are averaged when a point is placed (about 1/3 s at 30 fps). */
     const val STEADY_FRAMES = 10
-    /** A first point without a detected surface must wait this many frames (about 2 s at 30 fps)... */
-    const val ROUGH_WAIT_FRAMES = 60
-    /** ...and its recent aim points must agree this closely, or its depth is still a guess. */
-    const val ROUGH_SPREAD_M = 0.02
+    /** ...or within this share of the distance to it: far away, the same hand shake covers more. */
+    const val STEADY_RADIUS_RATIO = 0.03
+    /** The aim is kept this many frames when the surface under the crosshair flickers out. */
+    const val HOLD_FRAMES = 15
+    /** An aim this close to the surface already being measured counts as on it. */
+    const val SAME_SURFACE_M = 0.10
+    /** The same, as a share of the distance to the aim (depth gets noisier with distance). */
+    const val SAME_SURFACE_RATIO = 0.06
+    /** An estimated point is corrected along its line of sight by at most this share of its distance. */
+    const val REFINE_MAX_RATIO = 0.35
+    /** Corrections smaller than this are not worth a visible jump. */
+    const val REFINE_MIN_M = 0.01
     /** A wall line within this angle of vertical/horizontal snaps to it. */
     const val AXIS_SNAP_DEG = 5.0
     /** The live point snaps to a detected corner within this distance. */

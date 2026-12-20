@@ -60,6 +60,9 @@ fun MeasurementDetails(
             Line(stringResource(R.string.result_area), areaText(areaM2, areaUnit), big = true)
             if (assumedRectangle) Text(stringResource(R.string.result_assumed_rectangle), style = MaterialTheme.typography.bodySmall)
         }
+        if (warning == Warning.ESTIMATED) {
+            Text(stringResource(R.string.result_warning_estimated), style = MaterialTheme.typography.bodyMedium)
+        }
         if (warning == Warning.SELF_INTERSECTING) {
             Text(
                 stringResource(R.string.result_warning_self_intersecting),

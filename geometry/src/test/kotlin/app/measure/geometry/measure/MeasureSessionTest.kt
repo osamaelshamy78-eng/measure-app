@@ -245,29 +245,69 @@ class MeasureSessionTest {
         assertEquals(2.0, s.result()!!.segmentsM.single(), 1e-9)
     }
 
-    // Regression (owner's report): the start point slid along as the phone moved, because it
-    // was placed on a guessed depth before ARCore had found the surface.
-    private fun MeasureSession.rough(p: Vec3): Preview =
-        onFrame(FrameInput(true, Hit(p, floor, onSurface = false), Ray(p + Vec3.UP, -Vec3.UP), emptyList()))
+    private fun aim(eye: Vec3, p: Vec3, plane: Plane, onSurface: Boolean = true) =
+        FrameInput(true, Hit(p, plane, onSurface), Ray(eye, (p - eye).normalized()), emptyList())
 
-    @Test fun startIsNotPlacedOnAGuessedDepth() {
+    // Regression (owner's report): waiting for a detected surface made placing slow and fiddly.
+    @Test fun anEstimatedDepthCanBePlacedAtOnce() {
         val s = MeasureSession(Mode.LENGTH)
-        val p = s.rough(Vec3.ZERO)
-        assertFalse(p.canPlace)
-        assertEquals(Hint.MOVE_SLOWLY_TO_FIND_SURFACE, p.hint)
-        assertEquals(PlaceResult.BLOCKED, s.place())
-        assertTrue(s.at(0.0, 0.0).canPlace)
+        val eye = Vec3(0.0, 1.4, 1.0)
+        assertTrue(s.onFrame(aim(eye, Vec3.ZERO, floor, onSurface = false)).canPlace)
+        assertEquals(PlaceResult.ADDED, s.place())
+        assertEquals(eye, s.lastPlacedEstimateEye)
     }
 
-    @Test fun settledDepthIsAcceptedWhenNoSurfaceIsEverFound() {
+    @Test fun aDetectedSurfaceNeedsNoCorrection() {
         val s = MeasureSession(Mode.LENGTH)
-        repeat(59) { assertFalse(s.rough(Vec3.ZERO).canPlace) }
-        assertTrue(s.rough(Vec3.ZERO).canPlace)
+        s.placeAt(0.0, 0.0)
+        assertNull(s.lastPlacedEstimateEye)
     }
 
-    @Test fun jumpingDepthIsNeverAccepted() {
+    @Test fun lengthGoesFromAnySurfaceToAnyOther() {
         val s = MeasureSession(Mode.LENGTH)
-        repeat(200) { assertFalse(s.rough(Vec3(if (it % 2 == 0) 0.0 else 0.04, 0.0, 0.0)).canPlace) }
+        val eye = Vec3(0.0, 1.5, 2.0)
+        s.onFrame(aim(eye, Vec3.ZERO, floor)); s.place()
+        val tableTop = Vec3(0.0, 0.75, 0.0)
+        s.onFrame(aim(eye, tableTop, Plane(tableTop, Vec3.UP))); s.place()
+        assertVec(tableTop, s.points.last())
+        assertEquals(0.75, s.result()!!.totalM, 1e-9)
+        s.undo()
+        s.onFrame(aim(eye, Vec3(1.0, 0.0, 0.0), floor)); s.place()
+        assertEquals(1.0, s.result()!!.totalM, 1e-9)
+    }
+
+    @Test fun roomStaysOnTheFloorEvenWhenSomethingIsInTheWay() {
+        val s = MeasureSession(Mode.ROOM)
+        val eye = Vec3(0.0, 1.5, 2.0)
+        s.onFrame(aim(eye, Vec3.ZERO, floor)); s.place()
+        val box = Vec3(0.5, 0.5, 1.0)
+        assertEquals(0.0, s.onFrame(aim(eye, box, Plane(box, Vec3.UP))).livePoint!!.y, 1e-9)
+    }
+
+    @Test fun aSlantedEstimateIsLevelledForARoomAndUprightForAWall() {
+        val slanted = Plane(Vec3.ZERO, Vec3(0.0, 0.6, 0.8))
+        val eye = Vec3(0.0, 1.4, 1.0)
+        val room = MeasureSession(Mode.ROOM)
+        assertTrue(room.onFrame(aim(eye, Vec3.ZERO, slanted, onSurface = false)).canPlace)
+        room.place()
+        assertEquals(0.0, room.onFrame(aim(eye, Vec3(1.0, 0.0, 0.0), floor)).livePoint!!.y, 1e-9)
+        assertTrue(MeasureSession(Mode.WALL).onFrame(aim(eye, Vec3.ZERO, slanted, onSurface = false)).canPlace)
+    }
+
+    @Test fun aFlickeringSurfaceDoesNotBlockTheButton() {
+        val s = MeasureSession(Mode.LENGTH)
+        val seen = aim(Vec3(0.0, 1.4, 1.0), Vec3.ZERO, floor)
+        s.onFrame(seen)
+        val gone = seen.copy(hit = null)
+        assertTrue(s.onFrame(gone).canPlace)
+        repeat(20) { s.onFrame(gone) }
+        assertFalse(s.onFrame(gone).canPlace)
+    }
+
+    @Test fun turningAwayDropsTheHeldAim() {
+        val s = MeasureSession(Mode.LENGTH)
+        s.onFrame(aim(Vec3(0.0, 1.4, 1.0), Vec3.ZERO, floor))
+        assertFalse(s.onFrame(FrameInput(true, null, Ray(Vec3(0.0, 1.4, 1.0), Vec3(1.0, 0.0, 0.0)), emptyList())).canPlace)
     }
 
     @Test fun slowSweepDoesNotDragTheTargetBehindTheCrosshair() {
@@ -281,7 +321,7 @@ class MeasureSessionTest {
     @Test fun measuringSurfaceFollowsTheAnchors() {
         val s = MeasureSession(Mode.LENGTH)
         s.placeAt(0.0, 0.0)
-        s.updatePoints(listOf(Vec3(0.0, -0.1, 0.0)))
-        assertVec(Vec3(2.0, -0.1, 0.0), s.at(2.0, 0.0).livePoint!!)
+        s.updatePoints(listOf(Vec3(0.0, -0.05, 0.0)))
+        assertVec(Vec3(2.0, -0.05, 0.0), s.at(2.0, 0.0).livePoint!!)
     }
 }

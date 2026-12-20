@@ -5,10 +5,12 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.view.Surface
 import android.view.WindowManager
+import app.measure.geometry.Thresholds
 import app.measure.geometry.Vec3
 import com.google.ar.core.Anchor
 import com.google.ar.core.Pose
 import com.google.ar.core.Session
+import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.CameraNotAvailableException
 import com.google.ar.core.exceptions.SessionPausedException
 import javax.microedition.khronos.egl.EGLConfig
@@ -25,7 +27,10 @@ class ArGlView(
     private val markers = MarkerRenderer()
 
     /** Anchors of the placed points. Only touched on the GL thread. */
-    private val anchors = ArrayList<Anchor>()
+    private val anchors = ArrayList<Placed>()
+
+    /** A placed point; [eye] is where it was aimed from while its depth is only an estimate. */
+    private class Placed(var anchor: Anchor, var eye: Vec3?)
 
     /** Set from the UI: a room outline closed back on its first corner. */
     @Volatile var closedShape = false
@@ -75,8 +80,9 @@ class ArGlView(
                     return
                 }
                 background.draw(frame)
-                val placed = anchors.map { ArFrameMapper.position(it.pose) }
-                val data = ArFrameMapper.map(session, frame, width, height, placed)
+                if (frame.camera.trackingState == TrackingState.TRACKING) anchors.forEach { refine(session, it) }
+                val placed = anchors.map { ArFrameMapper.position(it.anchor.pose) }
+                val data = ArFrameMapper.map(session, frame, width, height, placed, anchors.any { it.eye != null })
                 // Without tracking the camera pose is frozen while the image keeps moving, so the
                 // points would travel with the phone. Hide them until tracking is back.
                 if (data.input.tracking) markers.draw(placed, closedShape, data.view, data.projection, width, height)
@@ -87,14 +93,29 @@ class ArGlView(
     }
 
     /** Anchors a newly placed point so it follows ARCore's map corrections. */
-    fun addAnchor(p: Vec3) = queueEvent {
+    fun addAnchor(p: Vec3, estimateEye: Vec3?) = queueEvent {
         val session = sessionProvider() ?: return@queueEvent
-        runCatching { session.createAnchor(Pose.makeTranslation(p.x.toFloat(), p.y.toFloat(), p.z.toFloat())) }
-            .onSuccess { anchors += it }
+        anchorAt(session, p)?.let { anchors += Placed(it, estimateEye) }
+    }
+
+    private fun anchorAt(session: Session, p: Vec3): Anchor? =
+        runCatching { session.createAnchor(Pose.makeTranslation(p.x.toFloat(), p.y.toFloat(), p.z.toFloat())) }.getOrNull()
+
+    /** Moves an estimated point onto the real surface as soon as ARCore has found it. */
+    private fun refine(session: Session, placed: Placed) {
+        val eye = placed.eye ?: return
+        val now = ArFrameMapper.position(placed.anchor.pose)
+        val real = ArFrameMapper.surfaceOnSight(session, eye, now) ?: return
+        if (real.distanceTo(now) > Thresholds.REFINE_MIN_M) {
+            val better = anchorAt(session, real) ?: return
+            placed.anchor.detach()
+            placed.anchor = better
+        }
+        placed.eye = null
     }
 
     fun removeLastAnchor() = queueEvent {
-        anchors.removeLastOrNull()?.detach()
+        anchors.removeLastOrNull()?.anchor?.detach()
     }
 
     @Suppress("DEPRECATION")
