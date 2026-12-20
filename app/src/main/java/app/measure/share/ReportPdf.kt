@@ -21,12 +21,30 @@ import java.io.File
 
 /** An A4 report of a project or a single measurement: plans, sizes, photos, materials and cost. */
 class ReportPdf(private val context: Context, private val labels: Labels) {
+    /** Where the pages are drawn: a PDF file in the app, pictures in the tests. */
+    interface Pages {
+        fun start(number: Int): Canvas
+        fun finish()
+    }
+
+    private class PdfPages(private val doc: PdfDocument) : Pages {
+        private var page: PdfDocument.Page? = null
+        override fun start(number: Int): Canvas {
+            finish()
+            return doc.startPage(PdfDocument.PageInfo.Builder(W, H, number).create()).also { page = it }.canvas
+        }
+
+        override fun finish() {
+            page?.let(doc::finishPage)
+            page = null
+        }
+    }
+
     private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
-    private val doc = PdfDocument()
-    private var page: PdfDocument.Page? = null
+    private lateinit var pages: Pages
     private var number = 0
     private var y = 0f
-    private val canvas: Canvas get() = page!!.canvas
+    private lateinit var canvas: Canvas
 
     private fun paint(size: Float, bold: Boolean = false, ink: Int = INK) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = size
@@ -41,16 +59,15 @@ class ReportPdf(private val context: Context, private val labels: Labels) {
             .build()
 
     private fun newPage() {
-        page?.let(doc::finishPage)
         number++
-        page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, number).create())
+        canvas = pages.start(number)
         y = M
         val foot = layout("${context.getString(R.string.app_name)} · $number", paint(8f, ink = GREY), W - 2 * M)
         at(M, H - M + 8f) { foot.draw(canvas) }
     }
 
     private fun room(height: Float) {
-        if (page == null || y + height > H - M - 8f) newPage()
+        if (y + height > H - M - 8f) newPage()
     }
 
     private inline fun at(x: Float, top: Float, draw: () -> Unit) {
@@ -87,30 +104,43 @@ class ReportPdf(private val context: Context, private val labels: Labels) {
         date: String,
         out: File,
     ) {
+        val doc = PdfDocument()
         try {
-            newPage()
-            line(title, paint(22f, true))
-            line(date, paint(10f, ink = GREY), gap = 14f)
-            for (e in measurements) measurement(e, photos[e.id])
-            if (estimates.isNotEmpty()) {
-                y += 6f
-                room(60f)
-                line(context.getString(R.string.materials_title), paint(15f, true), gap = 8f)
-                for (e in estimates) {
-                    val (what, packs) = labels.estimate(e)
-                    row(what, if (e.cost != null) "$packs · ${labels.money(e.cost)}" else packs)
-                }
-                val total = estimates.mapNotNull { it.cost }
-                if (total.isNotEmpty()) row(context.getString(R.string.total_cost), labels.money(total.sum()), bold = true)
-                y += 4f
-                line(context.getString(R.string.estimate_note), paint(9f, ink = GREY))
-            }
-            page?.let(doc::finishPage)
-            page = null
+            draw(title, measurements, estimates, photos, date, PdfPages(doc))
             out.outputStream().use(doc::writeTo)
         } finally {
             doc.close()
         }
+    }
+
+    fun draw(
+        title: String,
+        measurements: List<MeasurementEntity>,
+        estimates: List<EstimateEntity>,
+        photos: Map<Long, Bitmap>,
+        date: String,
+        on: Pages,
+    ) {
+        pages = on
+        number = 0
+        newPage()
+        line(title, paint(22f, true))
+        line(date, paint(10f, ink = GREY), gap = 14f)
+        for (e in measurements) measurement(e, photos[e.id])
+        if (estimates.isNotEmpty()) {
+            y += 6f
+            room(60f)
+            line(context.getString(R.string.materials_title), paint(15f, true), gap = 8f)
+            for (e in estimates) {
+                val (what, packs) = labels.estimate(e)
+                row(what, if (e.cost != null) "$packs · ${labels.money(e.cost)}" else packs)
+            }
+            val total = estimates.mapNotNull { it.cost }
+            if (total.isNotEmpty()) row(context.getString(R.string.total_cost), labels.money(total.sum()), bold = true)
+            y += 4f
+            line(context.getString(R.string.estimate_note), paint(9f, ink = GREY))
+        }
+        pages.finish()
     }
 
     private fun measurement(e: MeasurementEntity, photo: Bitmap?) {
@@ -140,7 +170,7 @@ class ReportPdf(private val context: Context, private val labels: Labels) {
         y += 16f
     }
 
-    private companion object {
+    companion object {
         const val W = 595
         const val H = 842
         const val M = 40f

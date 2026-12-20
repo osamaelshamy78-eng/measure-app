@@ -1,10 +1,20 @@
 package app.measure.ui
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import app.measure.AppGraph
 import app.measure.MainActivity
 import app.measure.MaterialsHolder
@@ -30,6 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
+import java.util.Locale
 
 /** Opens every screen that needs no camera and leaves a picture of each in build/screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,55 +58,80 @@ class ScreensTest {
         EstimateEntity(2, 1, "PAINT", "حيطة المطبخ", 8.96, 2.0, 1, 180.0, 0),
     )
 
-    private fun shoot(name: String, content: @Composable (MainActivity) -> Unit) {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        activity.setContent { MeasureTheme { content(activity) } }
+    private lateinit var activity: MainActivity
+    private var screen by mutableStateOf<@Composable () -> Unit>({})
+
+    private fun save(name: String, picture: Bitmap) {
+        val colours = (0 until picture.height step 40).flatMap { y -> (0 until picture.width step 40).map { x -> picture.getPixel(x, y) } }.toSet()
+        assertTrue("$name is blank", colours.size > 2)
+        File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun shoot(name: String, content: @Composable () -> Unit) {
+        screen = { key(name) { content() } }
         repeat(5) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400)) }
         val view = activity.window.decorView
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(picture))
-        val colours = (0 until view.height step 40).flatMap { y -> (0 until view.width step 40).map { x -> picture.getPixel(x, y) } }.toSet()
-        assertTrue("$name is blank", colours.size > 2)
-        File("build/screens").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        activity.finish()
+        save(name, picture)
     }
 
-    private val nowhere = HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+    /** Shows [content] as a phone set to English and dark mode would. */
+    @Composable
+    private fun EnglishDark(content: @Composable () -> Unit) {
+        val config = Configuration(LocalConfiguration.current)
+        config.setLocale(Locale.US)
+        config.uiMode = Configuration.UI_MODE_NIGHT_YES or Configuration.UI_MODE_TYPE_NORMAL
+        CompositionLocalProvider(
+            LocalContext provides activity.createConfigurationContext(config),
+            LocalConfiguration provides config,
+            LocalLayoutDirection provides LayoutDirection.Ltr,
+        ) { MeasureTheme { content() } }
+    }
 
-    @Test fun home() = shoot("home") { HomeScreen(rows, Labels(it, AppGraph(it).unitPrefs)::main, nowhere) }
+    // One test and one activity: Compose's frame clock does not survive Robolectric's reset between tests.
+    @Test fun everyScreen() {
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        activity.setContent { MeasureTheme { screen() } }
+        val graph = AppGraph(activity)
+        val labels = Labels(activity, graph.unitPrefs)
+        val nowhere = HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {})
 
-    @Test @Config(qualifiers = "en-rUS-w411dp-h891dp-night-420dpi")
-    fun homeEnglishDark() = shoot("home_en_dark") { HomeScreen(rows.take(1), Labels(it, AppGraph(it).unitPrefs)::main, nowhere) }
-
-    @Test fun result() {
+        shoot("home") { HomeScreen(rows, labels::main, nowhere) }
         ResultHolder.current = MeasureResult(Mode.ROOM, listOf(5.2, 3.1, 2.8, 1.5, 2.4, 4.6), 19.6, 19.72, false, null, lShape)
-        shoot("result") { ResultScreen(AppGraph(it), {}, {}, {}) }
-    }
-
-    @Test fun materials() {
+        shoot("result") { ResultScreen(graph, {}, {}, {}) }
         MaterialsHolder.current = MaterialsHolder.Request(CoverSource(19.72, 19.6), "الصالة", null, false)
-        shoot("materials") { MaterialsScreen(AppGraph(it)) {} }
+        shoot("materials") { MaterialsScreen(graph) {} }
+        shoot("project") { ProjectContent(ProjectEntity(1, "شقة الشارقة", 0), rows.take(2), estimates, labels, {}, {}, {}, {}, {}, {}, {}) }
+        shoot("saved") { SavedScreen(graph, {}, {}, {}) }
+        shoot("calculator") { CalculatorScreen(graph, {}, {}) }
+        shoot("level") { LevelContent(Tilt(true, 3.0, -2.0, 3.6)) }
+        shoot("level_edge") { LevelContent(Tilt(false, 0.0, 0.0, 0.1)) }
+        shoot("convert") { ConvertScreen {} }
+        shoot("settings") { SettingsScreen(graph.unitPrefs) {} }
+        shoot("home_en_dark") { EnglishDark { HomeScreen(rows.take(1), labels::main, nowhere) } }
+        shoot("materials_en_dark") { EnglishDark { MaterialsScreen(graph) {} } }
     }
 
-    @Test fun project() = shoot("project") {
-        ProjectContent(ProjectEntity(1, "شقة الشارقة", 0), rows.take(2), estimates, Labels(it, AppGraph(it).unitPrefs), {}, {}, {}, {}, {}, {}, {})
-    }
+    @Test fun report() {
+        val context = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val pictures = mutableListOf<Bitmap>()
+        ReportPdf(context, Labels(context, AppGraph(context).unitPrefs)).draw(
+            "شقة الشارقة", rows, estimates,
+            mapOf(2L to Bitmap.createBitmap(540, 1180, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A8B99.toInt()) }),
+            "20 ديسمبر 2026",
+            object : ReportPdf.Pages {
+                override fun start(number: Int): Canvas {
+                    val picture = Bitmap.createBitmap(ReportPdf.W * 2, ReportPdf.H * 2, Bitmap.Config.ARGB_8888)
+                    picture.eraseColor(-1)
+                    pictures += picture
+                    return Canvas(picture).apply { scale(2f, 2f) }
+                }
 
-    @Test fun saved() = shoot("saved") { SavedScreen(AppGraph(it), {}, {}, {}) }
-
-    @Test fun calculator() = shoot("calculator") { CalculatorScreen(AppGraph(it), {}, {}) }
-
-    @Test fun level() = shoot("level") { LevelContent(Tilt(true, 3.0, -2.0, 3.6)) }
-
-    @Test fun convert() = shoot("convert") { ConvertScreen {} }
-
-    @Test fun settings() = shoot("settings") { SettingsScreen(AppGraph(it).unitPrefs) {} }
-
-    @Test fun pdfReport() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        val out = File("build/screens").apply { mkdirs() }.resolve("report.pdf")
-        ReportPdf(activity, Labels(activity, AppGraph(activity).unitPrefs))
-            .write("شقة الشارقة", rows, estimates, emptyMap(), "20 ديسمبر 2026", out)
-        assertTrue(out.length() > 0)
+                override fun finish() = Unit
+            },
+        )
+        pictures.forEachIndexed { i, p -> save("report_$i", p) }
+        assertTrue(pictures.size in 1..3)
     }
 }
