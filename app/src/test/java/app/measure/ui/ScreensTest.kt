@@ -191,9 +191,9 @@ class ScreensTest {
         save("panorama", whole)
         val sheet = sheetFor(listOf(a, b), shots.map { it.view })!!
         val scale = whole.width / sheet.width
-        fun colourNear(p: Vec3, dx: Int): Int = whole.getPixel((sheet.x(p) * scale).toInt() + dx, (sheet.y(p) * scale).toInt() + 45)
-        val red = colourNear(a, 0)
-        val blue = colourNear(b, 0)
+        fun colourNear(p: Vec3, dx: Int): Int = whole.getPixel((sheet.x(p) * scale).toInt() + dx, (sheet.y(p) * scale).toInt() + 12)
+        val red = colourNear(a, -35)
+        val blue = colourNear(b, 35)
         assertTrue("start: ${Integer.toHexString(red)}", Color.red(red) > Color.blue(red) + 60)
         assertTrue("end: ${Integer.toHexString(blue)}", Color.blue(blue) > Color.red(blue) + 60)
     }

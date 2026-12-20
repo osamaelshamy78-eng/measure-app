@@ -48,7 +48,7 @@ fun sheetFor(points: List<Vec3>, shots: List<ShotView>): Sheet? {
     if (look.length() < 1e-3) return null
     look = look.normalized()
     val along = points.last() - points.first()
-    val face = points.drop(2).map { along.cross(it - points.first()) }.maxByOrNull { it.length() }
+    val face = points.map { along.cross(it - points.first()) }.maxByOrNull { it.length() }
     val flat = face != null && face.length() > 0.05 * along.dot(along)
     var n = if (flat) face!!.normalized() else {
         val a = if (along.length() > 1e-6) along.normalized() else return null

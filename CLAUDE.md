@@ -25,5 +25,6 @@ Android ARCore measuring app (Arabic first). Spec: `docs/superpowers/specs/2026-
 ## What is where
 - `geometry/Materials.kt`: paint, tiles, wallpaper, skirting. `Outline.kt`: floor plans. `Level.kt`: spirit level.
 - `share/`: plan drawing (`PlanPainter`, used on screen and in the PDF), photo labels, `ReportPdf`, Android share sheet.
+- `geometry/PatchDepth.kt` + `ar/SpotFinder.kt`: a point's real distance from several views. `geometry/Sheet.kt` + `share/Panorama.kt`: one picture of the whole measurement, joined from shots taken between the points.
 - Database version 2. Any schema change needs a migration and a case in `MigrationTest`: saved measurements must survive updates.
 - Digits are always Western: pass numbers to strings as text (`%1$s`), never `%d`.
